@@ -184,6 +184,30 @@ export const signInWithGoogle = async (): Promise<UserCredential> => {
   }
 };
 
+export const ensureUserProfile = async (user: User, displayName?: string): Promise<void> => {
+  const response = await fetch('/api/auth/profile', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${await user.getIdToken()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ displayName: displayName ?? user.displayName ?? '' }),
+  });
+
+  if (response.ok) return;
+
+  let message = 'Profil akun gagal disimpan. Silakan coba lagi atau masuk kembali.';
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+      message = body.error;
+    }
+  } catch {
+    // Keep the user-facing fallback when the server does not return JSON.
+  }
+  throw new Error(message);
+};
+
 export const subscribeToAuthChanges = (
   callback: (user: User | null) => void
 ): Unsubscribe => {

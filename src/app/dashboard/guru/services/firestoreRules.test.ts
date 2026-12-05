@@ -203,6 +203,23 @@ test('self-service users can create student profiles but cannot assign themselve
     role: 'teacher',
     isActive: true,
   }));
+
+  const selfAppointedAdminDb = testEnvironment.authenticatedContext('self-appointed-admin', {
+    email: 'attacker@example.test',
+  }).firestore();
+  await assertFails(runTransaction(selfAppointedAdminDb, async (transaction) => {
+    transaction.set(doc(selfAppointedAdminDb, 'usernames', 'attacker.admin'), {
+      uid: 'self-appointed-admin',
+      username: 'attacker.admin',
+    });
+    transaction.set(doc(selfAppointedAdminDb, 'users', 'self-appointed-admin'), {
+      uid: 'self-appointed-admin',
+      email: 'attacker@example.test',
+      username: 'attacker.admin',
+      role: 'admin',
+      isActive: true,
+    });
+  }));
 });
 
 test('a user can update allowed profile fields but cannot change protected account fields', async () => {

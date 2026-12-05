@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { getRoleBasedDashboardPath } from '@/lib/auth/redirects';
-import { getFirestoreDocument } from '@/services/firestore';
-import { isAllowedUserRole } from '@/lib/auth/role';
-import type { User as FirebaseUser } from 'firebase/auth';
+import { validateSignUpInput } from '@/lib/auth/authService';
 
 export const SignUpForm: React.FC = () => {
   const [displayName, setDisplayName] = useState('');
@@ -18,21 +16,12 @@ export const SignUpForm: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [validationError, setValidationError] = useState('');
-  const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
   const [googleError, setGoogleError] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [isGoogleCompleting, setIsGoogleCompleting] = useState(false);
-  const googleCompletionRef = useRef(false);
-  const {
-    signUp,
-    authenticateWithGoogleForRegistration,
-    completeGoogleRegistration,
-    error,
-    clearError,
-  } = useAuth();
+  const { signUp, authenticateWithGoogleForRegistration, clearError } = useAuth();
   const router = useRouter();
 
-  const getGoogleErrorMessage = (err: unknown) => {
+  const getGoogleErrorMessage = (err: unknown): string => {
     const code = (err as { code?: string })?.code;
     switch (code) {
       case 'auth/popup-closed-by-user':
@@ -43,61 +32,30 @@ export const SignUpForm: React.FC = () => {
         return 'Email ini sudah terdaftar dengan metode masuk lain. Silakan masuk menggunakan metode tersebut.';
       case 'auth/cancelled-popup-request':
         return 'Permintaan Google sebelumnya masih diproses. Silakan tunggu sebentar lalu coba lagi.';
+      case 'auth/unauthorized-domain':
+        return 'Domain aplikasi belum diizinkan untuk masuk dengan Google. Hubungi administrator.';
+      case 'auth/network-request-failed':
+        return 'Koneksi terganggu. Periksa internet lalu coba lagi.';
       default:
-        return 'Pendaftaran dengan Google gagal. Silakan coba lagi.';
+        return !code && err instanceof Error
+          ? err.message
+          : 'Pendaftaran dengan Google gagal. Silakan coba lagi.';
     }
   };
 
   const handleGoogleRegister = async () => {
-    if (isGoogleLoading || isGoogleCompleting) return;
+    if (isGoogleLoading || isLoading) return;
     clearError();
     setGoogleError('');
     setIsGoogleLoading(true);
     try {
-      const firebaseUser = await authenticateWithGoogleForRegistration();
-      const existingUser = await getFirestoreDocument('users', firebaseUser.uid);
-
-      if (existingUser) {
-        if (isAllowedUserRole(existingUser.role)) {
-          router.replace(getRoleBasedDashboardPath(existingUser.role));
-          return;
-        }
-        setGoogleError('Profil Google ini memiliki role yang tidak valid. Hubungi admin.');
-        return;
-      }
-      setGoogleUser(firebaseUser);
-      setGoogleUser(firebaseUser);
+      const storedRole = await authenticateWithGoogleForRegistration();
+      router.replace(getRoleBasedDashboardPath(storedRole));
     } catch (err) {
       console.error('Google registration error:', err);
       setGoogleError(getGoogleErrorMessage(err));
     } finally {
       setIsGoogleLoading(false);
-    }
-  };
-
-  const handleCompleteGoogleRegistration = async () => {
-    if (!googleUser || googleCompletionRef.current) return;
-    googleCompletionRef.current = true;
-    setIsGoogleCompleting(true);
-    setGoogleError('');
-    try {
-      const existingUser = await getFirestoreDocument('users', googleUser.uid);
-      if (existingUser) {
-        if (isAllowedUserRole(existingUser.role)) {
-          router.replace(getRoleBasedDashboardPath(existingUser.role));
-          return;
-        }
-        throw new Error('Profil Google ini memiliki role yang tidak valid.');
-      }
-
-      const storedRole = await completeGoogleRegistration(googleUser);
-      router.replace(getRoleBasedDashboardPath(storedRole));
-    } catch (err) {
-      console.error('Google profile creation error:', err);
-      setGoogleError(err instanceof Error ? err.message : 'Profil Google gagal disimpan atau diverifikasi.');
-      googleCompletionRef.current = false;
-    } finally {
-      setIsGoogleCompleting(false);
     }
   };
 
@@ -109,17 +67,9 @@ export const SignUpForm: React.FC = () => {
     const trimmedDisplayName = displayName.trim();
     const normalizedEmail = email.trim();
 
-    if (!trimmedDisplayName) {
-      setValidationError('Nama lengkap wajib diisi.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setValidationError('Password tidak cocok. Coba lagi ya! 😊');
-      return;
-    }
-    if (password.length < 6) {
-      setValidationError('Password minimal 6 karakter.');
+    const inputError = validateSignUpInput(trimmedDisplayName, password, confirmPassword);
+    if (inputError) {
+      setValidationError(inputError);
       return;
     }
 
@@ -128,10 +78,17 @@ export const SignUpForm: React.FC = () => {
       const storedRole = await signUp(normalizedEmail, password, trimmedDisplayName);
       router.replace(getRoleBasedDashboardPath(storedRole));
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Pendaftaran gagal. Silakan coba lagi.';
-      const normalizedMessage = message.includes('Missing or insufficient permissions')
-        ? 'Pendaftaran belum selesai. Data akun tidak bisa disimpan. Silakan coba lagi.'
-        : message;
+      const code = (err as { code?: string })?.code;
+      const message = err instanceof Error ? err.message : '';
+      const normalizedMessage = code === 'auth/email-already-in-use'
+        ? 'Email ini sudah terdaftar. Silakan masuk atau gunakan fitur Lupa Password.'
+        : code === 'auth/invalid-email'
+          ? 'Format email tidak valid.'
+          : code === 'auth/weak-password'
+            ? 'Password terlalu mudah ditebak. Gunakan minimal 6 karakter.'
+            : message.includes('Akun Authentication sudah dibuat')
+              ? message
+              : 'Pendaftaran gagal. Periksa koneksi internet lalu coba lagi.';
       console.error('Sign up error:', err);
       setValidationError(normalizedMessage);
     } finally {
@@ -149,10 +106,10 @@ export const SignUpForm: React.FC = () => {
         <p className="text-sm text-neutral-500 mt-0.5">Bergabunglah sekarang! 🎉</p>
       </div>
 
-      {(error || validationError) && (
+      {validationError && (
         <div className="flex items-start gap-3 rounded-2xl bg-error-50 border border-error-200 px-4 py-3">
           <span className="text-lg flex-shrink-0">😕</span>
-          <p className="text-sm text-error-700 leading-snug">{error || validationError}</p>
+          <p className="text-sm text-error-700 leading-snug">{validationError}</p>
         </div>
       )}
 
@@ -288,47 +245,13 @@ export const SignUpForm: React.FC = () => {
       <button
         type="button"
         onClick={handleGoogleRegister}
-        disabled={isLoading || isGoogleLoading || isGoogleCompleting}
+        disabled={isLoading || isGoogleLoading}
         className="flex w-full items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <GoogleIcon />
         {isGoogleLoading ? 'Menghubungkan ke Google...' : 'Daftar dengan Google'}
       </button>
-
-      {googleUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="google-role-title">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <h2 id="google-role-title" className="text-xl font-black text-neutral-900">Buat akun siswa</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setGoogleUser(null);
-                  setGoogleError('');
-                }}
-                disabled={isGoogleCompleting}
-                aria-label="Tutup pemilihan role"
-                className="rounded-lg px-2 py-1 text-xl leading-none text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                ×
-              </button>
-            </div>
-            <div className="mt-5 space-y-2">
-              <p className="text-sm text-neutral-600">Akun baru akan terdaftar sebagai siswa.</p>
-              <p className="text-xs leading-relaxed text-neutral-500">Akun Guru dikelola admin; hubungi admin untuk meminta akses.</p>
-            </div>
-            {googleError && <p className="mt-4 text-sm text-error-700">{googleError}</p>}
-            <button
-              type="button"
-              onClick={handleCompleteGoogleRegistration}
-              disabled={isGoogleCompleting}
-              className="mt-6 w-full rounded-2xl bg-primary-600 px-4 py-3 text-sm font-black text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-neutral-300"
-            >
-              {isGoogleCompleting ? 'Menyimpan profil...' : 'Lanjutkan'}
-            </button>
-          </div>
-        </div>
-      )}
+      {googleError && <p className="text-sm text-error-700">{googleError}</p>}
 
       <p className="text-center text-sm text-neutral-500">
         Sudah punya akun?{' '}

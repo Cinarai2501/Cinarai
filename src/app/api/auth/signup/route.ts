@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminFirestore, adminInitializationError } from '@/lib/firebase/admin';
 import { getUsernameCandidates } from '@/lib/auth/username';
 import type { UserDocument } from '@/types/firestore';
@@ -23,7 +24,6 @@ export async function POST(request: NextRequest) {
     const email = normalizeEmail(body.email);
     const password = body.password as string | undefined;
     const displayName = (body.displayName as string | undefined)?.trim();
-    const role = body.role as unknown;
 
     if (!email) {
       return NextResponse.json(
@@ -42,13 +42,6 @@ export async function POST(request: NextRequest) {
     if (!displayName) {
       return NextResponse.json(
         { error: 'Display name is required', code: 'INVALID_DISPLAY_NAME' },
-        { status: 400 }
-      );
-    }
-
-    if (role !== 'student') {
-      return NextResponse.json(
-        { error: 'Pendaftaran mandiri hanya tersedia untuk siswa; hubungi admin untuk akun Guru.', code: 'INVALID_ROLE' },
         { status: 400 }
       );
     }
@@ -140,24 +133,14 @@ export async function POST(request: NextRequest) {
           throw new Error('USERNAME_CANDIDATES_EXHAUSTED');
         }
 
-        const now = new Date().toISOString();
         transaction.create(userRef, {
           ...userData,
           username,
-          updatedAt: now,
-          createdAt: now,
+          updatedAt: FieldValue.serverTimestamp(),
+          createdAt: FieldValue.serverTimestamp(),
         });
       });
     } catch (profileError) {
-      try {
-        await adminAuth.deleteUser(uid);
-      } catch (cleanupError) {
-        debug('[api/auth/signup] Failed to clean up auth account after profile creation failure', {
-          uid,
-          error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
-        });
-      }
-
       debug('[api/auth/signup] Failed to create user profile', {
         uid,
         error: profileError instanceof Error ? profileError.message : String(profileError),
@@ -169,7 +152,10 @@ export async function POST(request: NextRequest) {
         );
       }
       return NextResponse.json(
-        { error: 'Profil pengguna gagal disimpan; pendaftaran tidak dapat diselesaikan.', code: 'PROFILE_CREATION_FAILED' },
+        {
+          error: 'Profil pengguna gagal disimpan. Akun Authentication tetap tersedia; masuk kembali untuk memulihkan profil.',
+          code: 'PROFILE_CREATION_FAILED',
+        },
         { status: 500 }
       );
     }

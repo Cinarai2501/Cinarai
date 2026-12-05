@@ -14,17 +14,14 @@ import {
   requestEmailChange as firebaseRequestEmailChange,
   sendVerificationEmail as firebaseSendVerificationEmail,
   refreshCurrentUser as firebaseRefreshCurrentUser,
+  ensureUserProfile as firebaseEnsureUserProfile,
   getCurrentUser,
-  getSignInMethods,
-  deleteAuthUser,
 } from '@/lib/firebase/auth';
 import { deleteField, serverTimestamp } from 'firebase/firestore';
 import { initializeUserProgress } from '@/services/comicProgress';
 import {
   getFirestoreDocument,
-  queryFirestoreCollection,
   updateFirestoreDocument,
-  createUserWithUniqueUsername,
   updateUserWithReservedUsername,
 } from '@/services/firestore';
 import {
@@ -91,10 +88,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      const [storedUserDocument, claimsResult] = await Promise.all([
+      const [initialUserDocument, claimsResult] = await Promise.all([
         getFirestoreDocument('users', firebaseUser.uid),
         firebaseUser.getIdTokenResult(),
       ]);
+      let storedUserDocument = initialUserDocument;
+      if (!storedUserDocument) {
+        await firebaseEnsureUserProfile(firebaseUser);
+        storedUserDocument = await getFirestoreDocument('users', firebaseUser.uid);
+        if (!storedUserDocument) throw new Error('Provisioned user profile could not be read.');
+      }
 
       const resolvedRole = resolveUserRoleFromProfileAndClaims(
         storedUserDocument?.role,
@@ -198,15 +201,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setState((prev) => ({ ...prev, loading: true, error: null }));
       try {
         const firebaseUser = await signUpUser(email, password, displayName, {
-          getSignInMethods,
-          queryUserDocumentsByEmail: async (normalizedEmail) => queryFirestoreCollection('users', {
-            filters: [{ field: 'email', operator: '==', value: normalizedEmail }],
-            limitCount: 1,
-          }),
           firebaseSignUp,
           updateUserProfile: firebaseUpdateUserProfile,
-          deleteFirebaseUser: deleteAuthUser,
-          createUserWithUniqueUsername,
+          ensureUserProfile: firebaseEnsureUserProfile,
         });
 
         const storedRole = await syncUserFromFirestore(firebaseUser);
@@ -264,55 +261,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [syncUserFromFirestore]);
 
-  const authenticateWithGoogleForRegistration = useCallback(async () => {
+  const authenticateWithGoogleForRegistration = useCallback(async (): Promise<UserRole> => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const { user: firebaseUser } = await firebaseSignInWithGoogle();
-      return firebaseUser;
+      const storedRole = await syncUserFromFirestore(firebaseUser);
+      if (!storedRole) throw new Error('Profil Google tidak dapat diverifikasi.');
+      return storedRole;
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Failed to sign in with Google';
       setState((prev) => ({ ...prev, loading: false, error: errorMessage }));
       throw error;
     }
-  }, []);
-
-  const completeGoogleRegistration = useCallback(
-    async (firebaseUser: FirebaseUser): Promise<UserRole> => {
-      setState((prev) => ({ ...prev, loading: true, error: null }));
-      try {
-        await createUserWithUniqueUsername({
-          uid: firebaseUser.uid,
-          email: firebaseUser.email ?? '',
-          displayName: firebaseUser.displayName ?? firebaseUser.email ?? 'Pengguna Google',
-          username: firebaseUser.email?.split('@')[0] ?? '',
-          role: 'student',
-          isActive: true,
-          duplicate: false,
-          ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL } : {}),
-        });
-
-        const storedRole = await syncUserFromFirestore(firebaseUser);
-        if (!storedRole) {
-          throw new Error('Profil Google gagal diverifikasi. Akses diblokir; silakan coba lagi atau hubungi admin.');
-        }
-        if (storedRole !== 'student') {
-          throw new Error('Pendaftaran Google harus menggunakan role siswa. Akses diblokir; hubungi admin.');
-        }
-        return storedRole;
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Profil Google gagal diverifikasi.';
-        setState((prev) => ({
-          ...prev,
-          loading: false,
-          error: errorMessage,
-        }));
-        throw error;
-      }
-    },
-    [syncUserFromFirestore]
-  );
+  }, [syncUserFromFirestore]);
 
   const updateUserProfile = useCallback(async (profile: {
     displayName: string;
@@ -517,7 +479,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     signIn,
     signInWithGoogle,
     authenticateWithGoogleForRegistration,
-    completeGoogleRegistration,
     logout,
     resetPassword,
     updateUserProfile,

@@ -1,22 +1,27 @@
 import type { User, UserCredential } from 'firebase/auth';
-import type { UserDocument } from '@/types/firestore';
 import { normalizeEmail } from '@/lib/userAudit';
 
 export type AuthUser = User;
 
 export interface AuthSignUpDependencies {
-  getSignInMethods: (email: string) => Promise<string[]>;
-  queryUserDocumentsByEmail?: (email: string) => Promise<UserDocument[]>;
   firebaseSignUp: (email: string, password: string) => Promise<UserCredential>;
   updateUserProfile: (user: User, displayName: string) => Promise<void>;
-  deleteFirebaseUser: (user: User) => Promise<void>;
-  createUserWithUniqueUsername: (
-    user: Omit<UserDocument, 'id' | 'createdAt' | 'updatedAt'>
-  ) => Promise<void>;
+  ensureUserProfile: (user: User, displayName: string) => Promise<void>;
 }
 
 export interface AuthSignInDependencies {
   firebaseSignIn: (email: string, password: string) => Promise<UserCredential>;
+}
+
+export function validateSignUpInput(
+  displayName: string,
+  password: string,
+  confirmPassword: string,
+): string | null {
+  if (!displayName.trim()) return 'Nama lengkap wajib diisi.';
+  if (password !== confirmPassword) return 'Password tidak cocok. Coba lagi ya! 😊';
+  if (password.length < 6) return 'Password minimal 6 karakter.';
+  return null;
 }
 
 export async function signUpUser(
@@ -30,51 +35,18 @@ export async function signUpUser(
     throw new Error('Email tidak valid.');
   }
 
-  const existingMethods = await deps.getSignInMethods(normalizedEmail);
-  if (existingMethods.length > 0) {
-    throw new Error('Email ini sudah terdaftar. Silakan login atau gunakan fitur Lupa Password.');
-  }
-
-  if (deps.queryUserDocumentsByEmail) {
-    try {
-      const existingUserDocuments = await deps.queryUserDocumentsByEmail(normalizedEmail);
-      if (existingUserDocuments.length > 0) {
-        throw new Error('Email ini sudah terdaftar. Silakan login atau gunakan fitur Lupa Password.');
-      }
-    } catch (error) {
-      if ((error as { code?: string }).code !== 'permission-denied') throw error;
-    }
-  }
-
   const userCredential = await deps.firebaseSignUp(normalizedEmail, password);
   const firebaseUser = userCredential.user;
 
   try {
     await deps.updateUserProfile(firebaseUser, displayName);
-
-    const userData: Omit<UserDocument, 'id' | 'createdAt' | 'updatedAt'> = {
-      uid: firebaseUser.uid,
-      email: firebaseUser.email ?? normalizedEmail,
-      displayName: firebaseUser.displayName ?? displayName,
-      username: normalizedEmail.split('@')[0],
-      role: 'student',
-      isActive: true,
-      duplicate: false,
-      ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL } : {}),
-    };
-
-    await deps.createUserWithUniqueUsername(userData);
+    await deps.ensureUserProfile(firebaseUser, displayName);
   } catch (profileError) {
-    try {
-      await deps.deleteFirebaseUser(firebaseUser);
-    } catch (cleanupError) {
-      const profileMessage = profileError instanceof Error ? profileError.message : String(profileError);
-      const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-      throw new Error(
-        `Profil pengguna gagal disimpan (${profileMessage}) dan akun Authentication gagal dibersihkan (${cleanupMessage}).`
-      );
-    }
-    throw profileError;
+    throw new Error(
+      `Akun Authentication sudah dibuat, tetapi profil belum tersedia. Masuk kembali untuk melanjutkan pemulihan profil. ${
+        profileError instanceof Error ? profileError.message : ''
+      }`.trim(),
+    );
   }
 
   return firebaseUser;
