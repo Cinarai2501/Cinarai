@@ -10,7 +10,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
-    "test": "node --import ./scripts/register-test-assets.cjs --import tsx --test src/features/learning-engine/content/contentPackages.test.ts src/features/learning-engine/utils/stageNavigation.test.ts src/lib/ai/router.test.ts src/app/api/ai/class-analysis/handler.test.ts src/app/api/ai/student-analysis/handler.test.ts src/app/dashboard/guru/account/teacherAccountData.test.ts src/lib/ai/service.test.ts src/lib/auth/authService.test.ts src/lib/auth/profileProvisioning.test.ts src/lib/auth/profileSync.test.ts src/lib/firebase/admin.runtime.test.cjs src/features/evaluasi-cinarai/evaluationModel.test.ts",
+    "test": "node --import ./scripts/register-test-assets.cjs --import tsx --test src/features/learning-engine/content/contentPackages.test.ts src/features/learning-engine/utils/stageNavigation.test.ts src/lib/ai/router.test.ts src/app/api/ai/class-analysis/handler.test.ts src/app/api/ai/student-analysis/handler.test.ts src/app/dashboard/guru/account/teacherAccountData.test.ts src/lib/ai/service.test.ts src/lib/auth/authService.test.ts src/lib/auth/profileProvisioning.test.ts src/lib/auth/profileSync.test.ts src/lib/firebase/privateKey.test.ts src/lib/firebase/admin.runtime.test.cjs src/features/evaluasi-cinarai/evaluationModel.test.ts src/app/ai-tutor/TutorMessage.test.tsx",
     "test:ai-class-analysis:live": "tsx scripts/test-class-analysis-provider.ts",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
@@ -33,12 +33,16 @@
     "firebase-admin": "^14.1.0",
     "framer-motion": "^12.43.0",
     "jsqr": "^1.4.0",
+    "katex": "^0.19.1",
     "next": "^15.0.0",
     "pptx-preview": "^1.0.7",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-pdf": "^10.4.1"
+    "react-markdown": "^10.1.0",
+    "react-pdf": "^10.4.1",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

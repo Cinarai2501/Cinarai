@@ -7,6 +7,7 @@ import { getFirestoreDocument, queryFirestoreCollection } from '@/services/fires
 import { fetchComicById } from '@/services/comicFirestoreService';
 import type { Comic } from '@/types/comic';
 import type { IdentificationAnswerDocument, ReflectionDocument } from '@/types/firestore';
+import TutorMessage from './TutorMessage';
 
 interface AiTutorClientProps {
   comicId: number;
@@ -357,7 +358,7 @@ export default function AiTutorClient({ comicId }: AiTutorClientProps) {
                           : 'border border-neutral-200 bg-white text-neutral-700'
                       }`}
                     >
-                      {message.content}
+                      {message.role === 'assistant' ? <TutorMessage content={message.content} /> : message.content}
                     </div>
                   </div>
                 ))}
