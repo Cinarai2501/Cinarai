@@ -6,7 +6,6 @@ export type AuthUser = User;
 export interface AuthSignUpDependencies {
   firebaseSignUp: (email: string, password: string) => Promise<UserCredential>;
   updateUserProfile: (user: User, displayName: string) => Promise<void>;
-  ensureUserProfile: (user: User, displayName: string) => Promise<void>;
 }
 
 export interface AuthSignInDependencies {
@@ -40,10 +39,9 @@ export async function signUpUser(
 
   try {
     await deps.updateUserProfile(firebaseUser, displayName);
-    await deps.ensureUserProfile(firebaseUser, displayName);
   } catch (profileError) {
     throw new Error(
-      `Akun Authentication sudah dibuat, tetapi profil belum tersedia. Masuk kembali untuk melanjutkan pemulihan profil. ${
+      `Akun Authentication sudah dibuat, tetapi profil belum lengkap. Masuk kembali untuk melanjutkan pemulihan profil. ${
         profileError instanceof Error ? profileError.message : ''
       }`.trim(),
     );

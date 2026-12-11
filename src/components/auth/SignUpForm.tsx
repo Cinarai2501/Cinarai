@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { getRoleBasedDashboardPath } from '@/lib/auth/redirects';
 import { validateSignUpInput } from '@/lib/auth/authService';
+import { getProfileSyncErrorMessage } from '@/lib/auth/profileSync';
 
 export const SignUpForm: React.FC = () => {
   const [displayName, setDisplayName] = useState('');
@@ -49,8 +50,14 @@ export const SignUpForm: React.FC = () => {
     setGoogleError('');
     setIsGoogleLoading(true);
     try {
-      const storedRole = await authenticateWithGoogleForRegistration();
-      router.replace(getRoleBasedDashboardPath(storedRole));
+      const result = await authenticateWithGoogleForRegistration();
+      if (result.status === 'success') {
+        router.replace(getRoleBasedDashboardPath(result.role));
+      } else if (result.status !== 'cancelled') {
+        setGoogleError(result.status === 'role-not-allowed'
+          ? 'Akun guru/admin harus masuk melalui halaman Masuk.'
+          : getProfileSyncErrorMessage(result.status));
+      }
     } catch (err) {
       console.error('Google registration error:', err);
       setGoogleError(getGoogleErrorMessage(err));
@@ -76,7 +83,7 @@ export const SignUpForm: React.FC = () => {
     setIsLoading(true);
     try {
       const storedRole = await signUp(normalizedEmail, password, trimmedDisplayName);
-      router.replace(getRoleBasedDashboardPath(storedRole));
+      if (storedRole) router.replace(getRoleBasedDashboardPath(storedRole));
     } catch (err) {
       const code = (err as { code?: string })?.code;
       const message = err instanceof Error ? err.message : '';

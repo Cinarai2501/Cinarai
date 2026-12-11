@@ -1,4 +1,5 @@
 import type { UserRole } from '@/types/firestore';
+import type { GoogleRegistrationResult } from '@/lib/auth/profileSync';
 
 export interface User {
   uid: string;
@@ -41,10 +42,10 @@ export interface AuthState {
 }
 
 export interface AuthContextType extends AuthState {
-  signUp: (email: string, password: string, displayName: string) => Promise<UserRole>;
+  signUp: (email: string, password: string, displayName: string) => Promise<UserRole | null>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
-  authenticateWithGoogleForRegistration: () => Promise<UserRole>;
+  authenticateWithGoogleForRegistration: () => Promise<GoogleRegistrationResult>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updateUserProfile: (profile: {

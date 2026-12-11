@@ -28,6 +28,13 @@ import {
   resolveUserRoleFromProfileAndClaims,
 } from '@/lib/auth/role';
 import { signUpUser, signInUser } from '@/lib/auth/authService';
+import { registerWithGoogle } from '@/lib/auth/googleRegistration';
+import {
+  createProfileSyncCoordinator,
+  getProfileSyncErrorMessage,
+  ProfileSyncError,
+  type ProfileSyncResult,
+} from '@/lib/auth/profileSync';
 import type { User, AuthContextType, AuthState, TeacherAccountProfileUpdate } from '@/types/auth';
 import type { UserDocument, UserRole } from '@/types/firestore';
 
@@ -81,22 +88,29 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     error: null,
   });
   const router = useRouter();
-  const authSyncVersion = useRef(0);
+  const profileSyncCoordinator = useRef(createProfileSyncCoordinator<UserDocument>());
 
-  const syncUserFromFirestore = useCallback(async (firebaseUser: FirebaseUser): Promise<UserRole | null> => {
-    const syncVersion = ++authSyncVersion.current;
+  const syncUserFromFirestore = useCallback(async (
+    firebaseUser: FirebaseUser
+  ): Promise<ProfileSyncResult<UserDocument>> => {
+    const coordinator = profileSyncCoordinator.current;
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
-    try {
+    const result = await coordinator.run(firebaseUser.uid, async () => {
       const [initialUserDocument, claimsResult] = await Promise.all([
         getFirestoreDocument('users', firebaseUser.uid),
-        firebaseUser.getIdTokenResult(),
+        firebaseUser.getIdTokenResult().catch(() => {
+          throw new ProfileSyncError(
+            'token-verification-failed',
+            'Firebase ID token could not be verified.',
+          );
+        }),
       ]);
       let storedUserDocument = initialUserDocument;
       if (!storedUserDocument) {
         await firebaseEnsureUserProfile(firebaseUser);
         storedUserDocument = await getFirestoreDocument('users', firebaseUser.uid);
-        if (!storedUserDocument) throw new Error('Provisioned user profile could not be read.');
+        if (!storedUserDocument) return { status: 'profile-not-found' };
       }
 
       const resolvedRole = resolveUserRoleFromProfileAndClaims(
@@ -104,15 +118,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         claimsResult.claims.role
       );
       if (!resolvedRole) {
-        if (syncVersion !== authSyncVersion.current) return null;
-        const message = storedUserDocument
-          ? 'Role pada profil akun tidak valid. Akses diblokir; hubungi admin.'
-          : 'Profil akun tidak ditemukan dan tidak ada role valid. Akses diblokir; hubungi admin.';
-        setState({ user: null, loading: false, error: message });
-        return null;
+        return {
+          status: 'unexpected-error',
+          error: new Error('Stored profile does not contain a valid role.'),
+        };
       }
 
-      if (syncVersion !== authSyncVersion.current) return null;
       let userDocument = storedUserDocument;
       if (
         userDocument
@@ -127,28 +138,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         });
         userDocument = { ...userDocument, email: firebaseUser.email };
       }
-      const user = mapFirebaseUserToUser(firebaseUser, resolvedRole, userDocument);
 
-      if (typeof window !== 'undefined') {
-        window.__cinaraiAuthDebug = {
-          ...(window.__cinaraiAuthDebug ?? {}),
-          uid: firebaseUser.uid,
-          role: resolvedRole,
-        };
-      }
+      return { status: 'success', role: resolvedRole, profile: userDocument };
+    });
 
-      // login resolved
+    if (result.status === 'cancelled' || !coordinator.isCurrent(firebaseUser.uid)) {
+      return { status: 'cancelled' };
+    }
 
-      setState({ user, loading: false, error: null });
-      initializeUserProgress(firebaseUser.uid).catch(() => {
-        /* ignore progress init errors */
-      });
-      return resolvedRole;
-    } catch (error) {
-      if (syncVersion !== authSyncVersion.current) return null;
-      console.error('Failed to read authenticated user profile:', error);
-      const message = 'Profil akun gagal dibaca. Akses diblokir; periksa koneksi atau hubungi admin.';
-
+    if (result.status !== 'success') {
+      const errorMessage = getProfileSyncErrorMessage(result.status);
+      console.error('Failed to sync authenticated user profile:', { status: result.status });
       if (typeof window !== 'undefined') {
         window.__cinaraiAuthDebug = {
           ...(window.__cinaraiAuthDebug ?? {}),
@@ -156,10 +156,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           role: undefined,
         };
       }
-
-      setState({ user: null, loading: false, error: message });
-      return null;
+      setState({ user: null, loading: false, error: errorMessage });
+      return result;
     }
+
+    const user = mapFirebaseUserToUser(firebaseUser, result.role, result.profile);
+    if (typeof window !== 'undefined') {
+      window.__cinaraiAuthDebug = {
+        ...(window.__cinaraiAuthDebug ?? {}),
+        uid: firebaseUser.uid,
+        role: result.role,
+      };
+    }
+    setState({ user, loading: false, error: null });
+    initializeUserProgress(firebaseUser.uid).catch(() => {
+      /* ignore progress init errors */
+    });
+    return result;
   }, []);
 
   // Subscribe to auth changes on mount
@@ -170,7 +183,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         if (firebaseUser) {
           void syncUserFromFirestore(firebaseUser);
         } else {
-          authSyncVersion.current += 1;
+          profileSyncCoordinator.current.cancel();
           if (typeof window !== 'undefined') {
             window.__cinaraiAuthDebug = {
               ...(window.__cinaraiAuthDebug ?? {}),
@@ -203,14 +216,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         const firebaseUser = await signUpUser(email, password, displayName, {
           firebaseSignUp,
           updateUserProfile: firebaseUpdateUserProfile,
-          ensureUserProfile: firebaseEnsureUserProfile,
         });
 
-        const storedRole = await syncUserFromFirestore(firebaseUser);
-        if (!storedRole) {
-          throw new Error('Akun berhasil dibuat, tetapi profil belum dapat diverifikasi. Silakan coba masuk kembali.');
+        const syncResult = await syncUserFromFirestore(firebaseUser);
+        if (syncResult.status === 'cancelled') return null;
+        if (syncResult.status !== 'success') {
+          throw new Error(getProfileSyncErrorMessage(syncResult.status));
         }
-        return storedRole;
+        return syncResult.role;
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to sign up';
@@ -261,13 +274,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [syncUserFromFirestore]);
 
-  const authenticateWithGoogleForRegistration = useCallback(async (): Promise<UserRole> => {
+  const authenticateWithGoogleForRegistration = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const { user: firebaseUser } = await firebaseSignInWithGoogle();
-      const storedRole = await syncUserFromFirestore(firebaseUser);
-      if (!storedRole) throw new Error('Profil Google tidak dapat diverifikasi.');
-      return storedRole;
+      return await registerWithGoogle(
+        async () => (await firebaseSignInWithGoogle()).user,
+        syncUserFromFirestore,
+      );
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Failed to sign in with Google';

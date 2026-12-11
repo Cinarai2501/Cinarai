@@ -16,7 +16,6 @@ const createSignUpDeps = (overrides: Partial<Record<string, unknown>> = {}) => {
   return {
     firebaseSignUp: overrides.firebaseSignUp as ((email: string, password: string) => Promise<UserCredential>) ?? (async (email: string) => ({ user: makeMockEmailUser(email) as User, providerId: 'password', operationType: 'signIn' } as unknown as UserCredential)),
     updateUserProfile: overrides.updateUserProfile as ((user: User, displayName: string) => Promise<void>) ?? (async () => undefined),
-    ensureUserProfile: overrides.ensureUserProfile as ((user: User, displayName: string) => Promise<void>) ?? (async () => undefined),
   } as const;
 };
 
@@ -33,10 +32,8 @@ test('validateSignUpInput rejects missing names, mismatched passwords, and weak 
   assert.equal(validateSignUpInput('Nama', 'password123', 'password123'), null);
 });
 
-test('signUpUser updates the auth profile and provisions a profile for the auth uid', async () => {
+test('signUpUser updates the auth profile and returns the created auth user', async () => {
   let userProfileUpdated = false;
-  let provisionedUid: string | null = null;
-  let provisionedDisplayName: string | null = null;
 
   const deps = createSignUpDeps({
     updateUserProfile: async (user: User, displayName: string) => {
@@ -44,28 +41,18 @@ test('signUpUser updates the auth profile and provisions a profile for the auth 
       assert.equal(displayName, 'Nama Baru');
       userProfileUpdated = true;
     },
-    ensureUserProfile: async (user: User, displayName: string) => {
-      provisionedUid = user.uid;
-      provisionedDisplayName = displayName;
-    },
   });
 
   const result = await signUpUser('new@example.com', 'password123', 'Nama Baru', deps);
 
   assert.equal(result.email, 'new@example.com');
   assert.equal(userProfileUpdated, true);
-  assert.equal(provisionedUid, result.uid);
-  assert.equal(provisionedDisplayName, 'Nama Baru');
 });
 
 test('signUpUser propagates Firebase duplicate-email errors without creating another account', async () => {
-  let profileProvisioned = false;
   const deps = createSignUpDeps({
     firebaseSignUp: async () => {
       throw Object.assign(new Error('duplicate'), { code: 'auth/email-already-in-use' });
-    },
-    ensureUserProfile: async () => {
-      profileProvisioned = true;
     },
   });
 
@@ -73,24 +60,23 @@ test('signUpUser propagates Firebase duplicate-email errors without creating ano
     () => signUpUser('exists@example.com', 'password123', 'Nama', deps),
     (error: unknown) => (error as { code?: string }).code === 'auth/email-already-in-use',
   );
-  assert.equal(profileProvisioned, false);
 });
 
-test('signUpUser keeps the auth account recoverable when profile provisioning fails', async () => {
+test('signUpUser keeps the auth account recoverable when profile update fails', async () => {
   let authUserCreated = false;
   const deps = createSignUpDeps({
     firebaseSignUp: async (email: string) => {
       authUserCreated = true;
       return { user: makeMockEmailUser(email) as User } as UserCredential;
     },
-    ensureUserProfile: async () => {
-      throw new Error('Firestore unavailable');
+    updateUserProfile: async () => {
+      throw new Error('Profile update unavailable');
     },
   });
 
   await assert.rejects(
     () => signUpUser('new@example.com', 'password123', 'Nama Baru', deps),
-    /Akun Authentication sudah dibuat.*Firestore unavailable/,
+    /Akun Authentication sudah dibuat.*Profile update unavailable/,
   );
   assert.equal(authUserCreated, true);
 });
