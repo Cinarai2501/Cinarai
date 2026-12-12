@@ -21,6 +21,7 @@ import DashboardPage from '@/components/dashboard/DashboardPage';
 import { useAuth } from '@/hooks/useAuth';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useAppLanguage } from '@/context/LanguageContext';
+import TutorMessage from '@/app/ai-tutor/[id]/TutorMessage';
 
 type Message = {
   id: string;
@@ -561,7 +562,7 @@ export default function DashboardSiswaAiTutorPage() {
               </div>
               <div className="max-w-[90%] rounded-[18px] rounded-tl-md border border-slate-100 bg-white px-4 py-3 text-neutral-800 shadow-[0_8px_24px_rgba(37,99,235,0.06)] md:max-w-[48rem]">
                 <div className="break-words whitespace-pre-line text-[16px] font-medium leading-relaxed text-neutral-800">
-                  {msg.text}
+                  <TutorMessage content={msg.text} compact />
                 </div>
                 
                 {msg.listItems && (

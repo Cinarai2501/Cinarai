@@ -18,16 +18,17 @@ export function normalizeTutorMath(content: string): string {
 
 interface TutorMessageProps {
   content: string;
+  compact?: boolean;
 }
 
-export default function TutorMessage({ content }: TutorMessageProps): ReactElement {
+export default function TutorMessage({ content, compact = false }: TutorMessageProps): ReactElement {
   return createElement(
     ReactMarkdown,
     {
       remarkPlugins: [remarkMath],
       rehypePlugins: [[rehypeKatex, { throwOnError: false, strict: 'ignore' }]],
       components: {
-        p: ({ children }) => createElement('p', { className: 'my-2 first:mt-0 last:mb-0' }, children),
+        p: ({ children }) => createElement('p', { className: compact ? 'm-0' : 'my-2 first:mt-0 last:mb-0' }, children),
         ul: ({ children }) => createElement('ul', { className: 'my-2 list-disc space-y-1 pl-5' }, children),
         ol: ({ children }) => createElement('ol', { className: 'my-2 list-decimal space-y-1 pl-5' }, children),
       },
