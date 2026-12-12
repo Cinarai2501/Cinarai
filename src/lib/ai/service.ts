@@ -21,6 +21,7 @@ export interface TutorContext {
   };
   observationAnswers: Record<string, string>;
   question: string;
+  preferredLanguage?: 'id' | 'en';
   sessionHistory?: Array<{
     role: 'user' | 'assistant';
     content: string;
@@ -302,6 +303,7 @@ export function buildTutorPrompt(context: TutorContext): string {
     objek: context.objectName ?? '- Tidak ada informasi objek.',
     tahap: context.learningStage ?? 'Navigation',
     konteksObjekAr: objectContextText || '- Tidak ada konteks objek AR.',
+    bahasa: context.preferredLanguage,
   });
 
   return [
@@ -342,6 +344,7 @@ export async function generateTutorResponse(
       halaman: context.pageLabel ?? '- Tidak ada informasi halaman.',
       objek: context.objectName ?? '- Tidak ada informasi objek.',
       tahap: context.learningStage ?? 'Navigation',
+      bahasa: context.preferredLanguage,
       konteksObjekAr: [
         context.objectDescription ? `deskripsi objek: ${context.objectDescription}` : '',
         context.arProvider ? `provider AR: ${context.arProvider}` : '',

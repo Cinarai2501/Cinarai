@@ -28,6 +28,25 @@ test('buildTutorPrompt includes learning context and coaching instructions', () 
   assert.match(prompt, /SELALU jawab pertanyaan siswa/i);
   assert.match(prompt, /pertanyaan reflektif/i);
   assert.match(prompt, /120 kata/i);
+  assert.match(prompt, /PENTING: Jawab siswa dalam Bahasa Indonesia/i);
+});
+
+test('buildTutorPrompt asks the tutor to reply in the selected language', () => {
+  const prompt = buildTutorPrompt({
+    moduleName: 'CINARAI',
+    identification: [],
+    objectInfo: {
+      location: '',
+      classLevel: '5',
+      synopsis: '',
+      learningTargets: [],
+    },
+    observationAnswers: {},
+    question: 'What is a cube?',
+    preferredLanguage: 'en',
+  });
+
+  assert.match(prompt, /Reply to the student in English/i);
 });
 
 test('generateTutorResponse falls back to a friendly message when AI returns no content', async () => {
