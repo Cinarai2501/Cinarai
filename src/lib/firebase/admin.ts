@@ -4,6 +4,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getStorage, type Storage } from 'firebase-admin/storage';
 import type { ServiceAccount } from 'firebase-admin';
 import { validateEnv } from '@/lib/env.server';
+import { parseFirebasePrivateKey } from '@/lib/firebase/privateKey';
 
 validateEnv();
 
@@ -39,12 +40,6 @@ function getRequiredEnvVar(name: string): string | undefined {
   return value && value.trim().length > 0 ? value : undefined;
 }
 
-function parsePrivateKey(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const normalized = raw.replace(/\\n/g, '\n');
-  return normalized.trim().length > 0 ? normalized : null;
-}
-
 function getInitializationErrorMessage(keys: Array<readonly [string, string | undefined]>): string | undefined {
   const missing = keys
     .filter(([, value]) => !value)
@@ -78,9 +73,11 @@ function initializeAdmin(): void {
     return;
   }
 
-  const privateKey = parsePrivateKey(privateKeyRaw);
-  if (!privateKey) {
-    adminInitializationError = 'Firebase Admin initialization skipped. FIREBASE_PRIVATE_KEY is invalid or empty after newline normalization.';
+  const privateKeyResult = parseFirebasePrivateKey(privateKeyRaw);
+  if (!privateKeyResult.valid) {
+    adminInitializationError = privateKeyResult.reason === 'empty'
+      ? 'Firebase Admin initialization skipped. FIREBASE_PRIVATE_KEY is empty.'
+      : 'Firebase Admin initialization skipped. FIREBASE_PRIVATE_KEY must be a valid unencrypted PEM private key; literal \\n escapes are supported.';
     globalThisAny.__firebaseAdminInitializationError = adminInitializationError;
     return;
   }
@@ -89,7 +86,7 @@ function initializeAdmin(): void {
     const serviceAccount: ServiceAccount = {
       projectId: projectId,
       clientEmail: clientEmail,
-      privateKey: privateKey,
+      privateKey: privateKeyResult.privateKey,
     };
 
     adminApp = initializeApp({
@@ -106,8 +103,8 @@ function initializeAdmin(): void {
     globalThisAny.__firebaseAdminFirestore = adminFirestore;
     globalThisAny.__firebaseAdminStorage = adminStorage;
     globalThisAny.__firebaseAdminInitializationError = undefined;
-  } catch (error) {
-    adminInitializationError = error instanceof Error ? error.message : 'Firebase Admin initialization failed.';
+  } catch {
+    adminInitializationError = 'Firebase Admin initialization failed while loading credentials. Verify FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY; credential values were not logged.';
     globalThisAny.__firebaseAdminInitializationError = adminInitializationError;
   }
 }
