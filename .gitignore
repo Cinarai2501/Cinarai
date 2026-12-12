@@ -45,3 +45,9 @@ public/pdf.worker.min.mjs
 tsconfig.tsbuildinfo
 
 .env.local
+
+# Android local and generated files
+*.apk
+/android/.gradle/
+/android/local.properties
+/android/**/build/
