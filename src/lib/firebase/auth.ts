@@ -1,5 +1,6 @@
 'use client';
 
+import { Capacitor } from '@capacitor/core';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -9,6 +10,7 @@ import {
   onAuthStateChanged,
   updateProfile,
   signInWithPopup,
+  signInWithCredential,
   fetchSignInMethodsForEmail,
   GoogleAuthProvider,
   EmailAuthProvider,
@@ -24,6 +26,55 @@ import {
 } from 'firebase/auth';
 import { FirebaseClientInitializationError, getFirebaseAuth } from './client';
 import { requestProfileProvisioning } from '@/lib/auth/profileSync';
+import { isGoogleSignInCancelled } from './googleSignInCancellation';
+
+let googleSignInPromise: Promise<UserCredential | null> | null = null;
+
+const performGoogleSignIn = async (): Promise<UserCredential | null> => {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      if (Capacitor.getPlatform() !== 'android') {
+        throw new Error('Google sign-in is currently supported only on Android native and web.');
+      }
+
+      const webClientId = process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+      if (!webClientId) {
+        throw new Error(
+          'Google sign-in is not configured. Set NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID to the Google OAuth Web client ID.',
+        );
+      }
+
+      const { SocialLogin } = await import('@capgo/capacitor-social-login');
+      await SocialLogin.initialize({
+        google: {
+          webClientId,
+          mode: 'online',
+          skipAuthOnlyAuthorizationAfterSignIn: true,
+        },
+      });
+
+      const { result } = await SocialLogin.login({
+        provider: 'google',
+        options: {},
+      });
+      const idToken = result.responseType === 'online' ? result.idToken : null;
+      if (!idToken) {
+        throw new Error('Google sign-in did not return an ID token. Please try again.');
+      }
+
+      return await signInWithCredential(
+        getFirebaseAuth(),
+        GoogleAuthProvider.credential(idToken),
+      );
+    }
+
+    return await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
+  } catch (error) {
+    if (isGoogleSignInCancelled(error)) return null;
+    console.error('Google sign in error:', error);
+    throw error;
+  }
+};
 
 export const signUp = async (
   email: string,
@@ -175,13 +226,15 @@ export const changePassword = async (
   await firebaseUpdatePassword(user, newPassword);
 };
 
-export const signInWithGoogle = async (): Promise<UserCredential> => {
+export const signInWithGoogle = async (): Promise<UserCredential | null> => {
+  if (googleSignInPromise) return googleSignInPromise;
+
+  const pendingSignIn = performGoogleSignIn();
+  googleSignInPromise = pendingSignIn;
   try {
-    const provider = new GoogleAuthProvider();
-    return await signInWithPopup(getFirebaseAuth(), provider);
-  } catch (error) {
-    console.error('Google sign in error:', error);
-    throw error;
+    return await pendingSignIn;
+  } finally {
+    if (googleSignInPromise === pendingSignIn) googleSignInPromise = null;
   }
 };
 

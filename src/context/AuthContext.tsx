@@ -260,7 +260,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const signInWithGoogle = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const { user: firebaseUser } = await firebaseSignInWithGoogle();
+      const credential = await firebaseSignInWithGoogle();
+      if (!credential) {
+        setState((prev) => ({ ...prev, loading: false }));
+        return;
+      }
+      const { user: firebaseUser } = credential;
       await syncUserFromFirestore(firebaseUser);
     } catch (error) {
       const errorMessage =
@@ -277,8 +282,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const authenticateWithGoogleForRegistration = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
+      const credential = await firebaseSignInWithGoogle();
+      if (!credential) {
+        setState((prev) => ({ ...prev, loading: false }));
+        return { status: 'cancelled' as const };
+      }
       return await registerWithGoogle(
-        async () => (await firebaseSignInWithGoogle()).user,
+        async () => credential.user,
         syncUserFromFirestore,
       );
     } catch (error) {
