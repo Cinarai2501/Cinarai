@@ -1,14 +1,18 @@
 'use client';
 
+'use client';
+
 import Image from 'next/image';
 import DashboardPage from '@/components/dashboard/DashboardPage';
 import LearningJourney from '@/components/dashboard/LearningJourney';
+import { useAppLanguage } from '@/context/LanguageContext';
 
 export default function DashboardSiswaKomikPage() {
+  const { t } = useAppLanguage();
   return (
     <DashboardPage
-      title="Daftar Komik"
-      subtitle="Pilih komik untuk belajar dengan seru!"
+      title={t('comics.title')}
+      subtitle={t('comics.subtitle')}
       gradientFrom="#0DBF7E"
       gradientTo="#0AA86E"
       rightContent={

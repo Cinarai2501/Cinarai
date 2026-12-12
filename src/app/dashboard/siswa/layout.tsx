@@ -3,11 +3,13 @@
 import type { ReactNode } from 'react';
 import { RoleProtectedRoute } from '@/components/auth/RoleProtectedRoute';
 import StudentBottomNav from '@/components/dashboard/StudentBottomNav';
+import { LanguageProvider } from '@/context/LanguageContext';
 
 export default function DashboardSiswaLayout({ children }: { children: ReactNode }) {
   return (
-    <RoleProtectedRoute allowedRole="student">
-      <div className="flex min-h-[100dvh] justify-center bg-[linear-gradient(180deg,#F5F8FF_0%,#F8FAFF_100%)]">
+    <LanguageProvider>
+      <RoleProtectedRoute allowedRole="student">
+        <div className="flex min-h-[100dvh] justify-center bg-[linear-gradient(180deg,#F5F8FF_0%,#F8FAFF_100%)]">
         <div
           className="relative min-h-[100dvh] w-full max-w-[480px] overflow-hidden text-neutral-900 shadow-[0_24px_80px_rgba(37,99,235,0.08)]"
           style={{
@@ -108,7 +110,8 @@ export default function DashboardSiswaLayout({ children }: { children: ReactNode
           <main className="relative z-10 min-h-0 w-full px-0 pb-[calc(70px+16px+env(safe-area-inset-bottom))]">{children}</main>
           <StudentBottomNav />
         </div>
-      </div>
-    </RoleProtectedRoute>
+        </div>
+      </RoleProtectedRoute>
+    </LanguageProvider>
   );
 }

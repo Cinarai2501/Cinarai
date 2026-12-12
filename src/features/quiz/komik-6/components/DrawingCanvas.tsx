@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useAppLanguage } from '@/context/LanguageContext';
 
 type DrawingCanvasProps = { initialImage?: string; onChange: (dataUrl: string) => void };
 const CANVAS_WIDTH = 900;
@@ -16,6 +17,7 @@ function paintBackground(canvas: HTMLCanvasElement) {
 }
 
 export default function DrawingCanvas({ initialImage, onChange }: DrawingCanvasProps) {
+  const { t } = useAppLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const historyRef = useRef<string[]>([]);
   const drawingRef = useRef(false);
@@ -82,12 +84,12 @@ export default function DrawingCanvas({ initialImage, onChange }: DrawingCanvasP
   };
 
   return <div className="mt-5 space-y-3">
-    <div className="overflow-hidden rounded-xl border-2 border-slate-300 bg-white"><canvas ref={canvasRef} width={CANVAS_WIDTH} height={CANVAS_HEIGHT} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={finishStroke} onPointerCancel={finishStroke} className="block h-auto w-full touch-none" aria-label="Area menggambar jawaban" /></div>
+    <div className="overflow-hidden rounded-xl border-2 border-slate-300 bg-white"><canvas ref={canvasRef} width={CANVAS_WIDTH} height={CANVAS_HEIGHT} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={finishStroke} onPointerCancel={finishStroke} className="block h-auto w-full touch-none" aria-label={t('quiz.drawingCanvas')} /></div>
     <div className="flex flex-wrap gap-3">
-      <button type="button" onClick={() => setIsErasing((current) => !current)} aria-label="Hapus goresan" className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-bold ${isErasing ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700'}`}>{isErasing ? 'Selesai Menghapus' : 'Penghapus'}</button>
-      <button type="button" onClick={clear} aria-label="Hapus gambar" className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Hapus</button>
-      <button type="button" onClick={undo} aria-label="Batalkan goresan terakhir" className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Undo</button>
-      <button type="button" onClick={clear} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Ulangi Gambar</button>
+      <button type="button" onClick={() => setIsErasing((current) => !current)} aria-label={t('quiz.eraseStroke')} className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-bold ${isErasing ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-700'}`}>{isErasing ? t('quiz.finishErasing') : t('quiz.erase')}</button>
+      <button type="button" onClick={clear} aria-label={t('quiz.clearDrawing')} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">{t('quiz.clearDrawing')}</button>
+      <button type="button" onClick={undo} aria-label={t('quiz.undo')} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">{t('quiz.undo')}</button>
+      <button type="button" onClick={clear} className="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">{t('quiz.redraw')}</button>
     </div>
   </div>;
 }

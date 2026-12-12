@@ -11,6 +11,7 @@ import type { Comic } from '@/types/comic';
 import { useAuth } from '@/hooks/useAuth';
 import { BANGUN_RUANG_MODULE } from '@/features/learning-modules/bangun-ruang/module';
 import { getLearningModuleProgress, type LearningModuleStatus } from '@/features/learning-modules/bangun-ruang/progress';
+import { useAppLanguage, type TranslationKey } from '@/context/LanguageContext';
 
 const COMIC_DIFFICULTY: Record<number, string> = {
   1: 'Menengah',
@@ -20,7 +21,17 @@ const COMIC_DIFFICULTY: Record<number, string> = {
   5: 'Mudah',
 };
 
+const ENGLISH_COMIC_TITLE_KEYS: Record<number, TranslationKey> = {
+  1: 'comics.title1',
+  2: 'comics.title2',
+  3: 'comics.title3',
+  4: 'comics.title4',
+  5: 'comics.title5',
+  6: 'comics.title6',
+};
+
 export default function LearningJourney() {
+  const { language, t } = useAppLanguage();
   const { user } = useAuth();
   const { states, getProgress, resetProgressForComic, isLoading } = useAllComicProgress();
   const { showSnackbar } = useSnackbar();
@@ -61,7 +72,8 @@ export default function LearningJourney() {
       // Search filter
       if (searchQuery.trim() !== '') {
         const query = searchQuery.toLowerCase();
-        if (!comic.title.toLowerCase().includes(query)) return false;
+        const englishTitle = t(ENGLISH_COMIC_TITLE_KEYS[comic.id] ?? 'comics.title1');
+        if (!comic.title.toLowerCase().includes(query) && !englishTitle.toLowerCase().includes(query)) return false;
       }
 
       // Class filter
@@ -91,7 +103,7 @@ export default function LearningJourney() {
 
       return true;
     });
-  }, [comics, searchQuery, selectedClass, statusFilter, getProgress]);
+  }, [comics, searchQuery, selectedClass, statusFilter, getProgress, t]);
 
   if (isLoading || comicsLoading) {
     return <JourneySkeleton />;
@@ -120,7 +132,7 @@ export default function LearningJourney() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari komik..."
+              placeholder={t('comics.search')}
               className="w-full rounded-full border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-4 text-[14px] text-[#1E293B] placeholder-[#94A3B8] shadow-sm outline-none transition focus:border-[#0DBF7E]"
             />
           </div>
@@ -133,24 +145,29 @@ export default function LearningJourney() {
               <line x1="7" y1="12" x2="17" y2="12" />
               <line x1="10" y1="18" x2="14" y2="18" />
             </svg>
-            <span>Filter</span>
+            <span>{t('comics.filter')}</span>
           </button>
         </div>
 
         {/* Horizontal Filter Chips */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-[13px] font-medium">
-          {['Semua', 'Kelas IV', 'Kelas V', 'Kelas VI'].map((cls) => (
+          {[
+            { value: 'Semua', label: t('comics.all') },
+            { value: 'Kelas IV', label: t('comics.class4') },
+            { value: 'Kelas V', label: t('comics.class5') },
+            { value: 'Kelas VI', label: t('comics.class6') },
+          ].map(({ value, label }) => (
             <button
-              key={cls}
+              key={value}
               type="button"
-              onClick={() => setSelectedClass(cls)}
+              onClick={() => setSelectedClass(value)}
               className={`shrink-0 rounded-full px-4 py-1.5 transition ${
-                selectedClass === cls
+                selectedClass === value
                   ? 'bg-[#0DBF7E] font-bold text-white shadow-sm'
                   : 'border border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50'
               }`}
             >
-              {cls}
+              {label}
             </button>
           ))}
 
@@ -161,10 +178,10 @@ export default function LearningJourney() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="appearance-none rounded-full border border-[#E2E8F0] bg-white py-1.5 pl-4 pr-8 text-[13px] font-medium text-[#475569] shadow-sm outline-none transition focus:border-[#0DBF7E]"
             >
-              <option value="Semua">Berlangsung ∨</option>
-              <option value="Berlangsung">Berlangsung</option>
-              <option value="Belum Mulai">Belum Mulai</option>
-              <option value="Selesai">Selesai</option>
+              <option value="Semua">{t('comics.allStatuses')} ∨</option>
+              <option value="Berlangsung">{t('comics.inProgress')}</option>
+              <option value="Belum Mulai">{t('comics.notStarted')}</option>
+              <option value="Selesai">{t('comics.completed')}</option>
             </select>
           </div>
         </div>
@@ -172,10 +189,10 @@ export default function LearningJourney() {
 
       {/* Section Header & Sort Row */}
       <div className="flex items-center justify-between pt-1">
-        <h2 className="text-[16px] font-bold text-[#1E293B]">Semua Komik</h2>
+        <h2 className="text-[16px] font-bold text-[#1E293B]">{t('comics.allComics')}</h2>
         <div className="flex items-center gap-1 text-[13px] font-medium text-[#64748B]">
-          <span>Urutkan:</span>
-          <span className="font-semibold text-[#1E293B]">Terbaru ∨</span>
+          <span>{t('comics.sort')}</span>
+          <span className="font-semibold text-[#1E293B]">{t('comics.newest')} ∨</span>
         </div>
       </div>
 
@@ -197,6 +214,7 @@ export default function LearningJourney() {
               key={comic.id}
               sequenceNumber={sequenceNumber}
               comic={comic}
+              displayTitle={language === 'en' ? t(ENGLISH_COMIC_TITLE_KEYS[comic.id] ?? 'comics.title1') : comic.title}
               percentage={percentage}
               isCompleted={isCompleted}
               isLocked={isLocked}
@@ -220,9 +238,9 @@ export default function LearningJourney() {
       {pendingResetComicId !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl">
-            <h3 className="text-lg font-bold text-[#1E293B]">Ulangi Komik? 🔄</h3>
+            <h3 className="text-lg font-bold text-[#1E293B]">{t('comics.repeatTitle')}</h3>
             <p className="mt-2 text-sm text-[#64748B]">
-              Semua progres tahap pada komik ini akan diulang dari awal.
+              {t('comics.repeatDescription')}
             </p>
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
@@ -231,7 +249,7 @@ export default function LearningJourney() {
                 onClick={() => setPendingResetComicId(null)}
                 className="rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#475569] hover:bg-slate-50"
               >
-                Batal
+                {t('comics.cancel')}
               </button>
               <button
                 type="button"
@@ -241,17 +259,17 @@ export default function LearningJourney() {
                   setIsResetting(true);
                   try {
                     await resetProgressForComic(pendingResetComicId);
-                    showSnackbar('Progres berhasil diulang!', 'success');
+                    showSnackbar(t('comics.progressReset'), 'success');
                     setPendingResetComicId(null);
                   } catch {
-                    showSnackbar('Gagal mengulang progres.', 'error');
+                    showSnackbar(t('comics.resetError'), 'error');
                   } finally {
                     setIsResetting(false);
                   }
                 }}
                 className="rounded-xl bg-[#0DBF7E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0AA86E]"
               >
-                {isResetting ? 'Mengulang...' : 'Ya, Ulangi'}
+                {isResetting ? t('comics.repeating') : t('comics.repeat')}
               </button>
             </div>
           </div>
@@ -262,8 +280,9 @@ export default function LearningJourney() {
 }
 
 function LearningModuleCard({ sequenceNumber, status, completedItems, totalItems }: { sequenceNumber: number; status: LearningModuleStatus; completedItems: number; totalItems: number }) {
+  const { t } = useAppLanguage();
   const percentage = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
-  const statusLabel = status === 'completed' ? 'Selesai' : status === 'in_progress' ? 'Berlangsung' : 'Belum Mulai';
+  const statusLabel = status === 'completed' ? t('comics.completed') : status === 'in_progress' ? t('comics.inProgress') : t('comics.notStarted');
   return (
     <article className="overflow-hidden rounded-[24px] border border-slate-100 bg-white p-3 shadow-[0_10px_30px_rgba(15,23,42,0.06)]">
       <div className="flex items-start gap-3">
@@ -273,13 +292,13 @@ function LearningModuleCard({ sequenceNumber, status, completedItems, totalItems
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-[15px] font-bold leading-tight text-[#1E293B]">{BANGUN_RUANG_MODULE.title}</h3>
+            <h3 className="text-[15px] font-bold leading-tight text-[#1E293B]">{t('comics.moduleTitle')}</h3>
             <span className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-bold ${status === 'completed' ? 'bg-[#DCFCE7] text-[#16A34A]' : status === 'in_progress' ? 'bg-[#E0F2FE] text-[#1D93FF]' : 'bg-[#F1F5F9] text-[#64748B]'}`}>{statusLabel}</span>
           </div>
-          <p className="mt-1.5 text-[11px] font-semibold text-[#0DBF7E]">{BANGUN_RUANG_MODULE.label}</p>
-          <div className="mt-3 flex items-center justify-between text-xs"><span className="font-medium text-[#64748B]">Progress</span><span className="font-bold text-[#0DBF7E]">{percentage}%</span></div>
+          <p className="mt-1.5 text-[11px] font-semibold text-[#0DBF7E]">{t('comics.moduleLabel')}</p>
+          <div className="mt-3 flex items-center justify-between text-xs"><span className="font-medium text-[#64748B]">{t('comics.progress')}</span><span className="font-bold text-[#0DBF7E]">{percentage}%</span></div>
           <div className="mt-1 h-[7px] w-full overflow-hidden rounded-full bg-[#EEF4FB]"><div className="h-full rounded-full bg-[#0DBF7E]" style={{ width: `${percentage}%` }} /></div>
-          <div className="mt-3 flex justify-end"><Link href={BANGUN_RUANG_MODULE.route} className="inline-flex rounded-full bg-[#0DBF7E] px-4 py-1.5 text-[13px] font-bold text-white">{status === 'not_started' ? 'Mulai' : 'Lanjutkan'}</Link></div>
+          <div className="mt-3 flex justify-end"><Link href={BANGUN_RUANG_MODULE.route} className="inline-flex rounded-full bg-[#0DBF7E] px-4 py-1.5 text-[13px] font-bold text-white">{status === 'not_started' ? t('comics.start') : t('comics.continue')}</Link></div>
         </div>
       </div>
     </article>
@@ -291,6 +310,7 @@ function LearningModuleCard({ sequenceNumber, status, completedItems, totalItems
 interface ComicCardProps {
   sequenceNumber: number;
   comic: Comic;
+  displayTitle: string;
   percentage: number;
   isCompleted: boolean;
   isLocked: boolean;
@@ -304,6 +324,7 @@ interface ComicCardProps {
 const ComicCard = React.memo(function ComicCard({
   sequenceNumber,
   comic,
+  displayTitle,
   percentage,
   isCompleted,
   isLocked,
@@ -311,6 +332,7 @@ const ComicCard = React.memo(function ComicCard({
   totalStages,
   difficulty,
 }: ComicCardProps) {
+  const { language, t } = useAppLanguage();
   const cardHref = `/comic/${comic.id}/learn`;
   const [hasImageError, setHasImageError] = useState(false);
 
@@ -320,14 +342,14 @@ const ComicCard = React.memo(function ComicCard({
 
   let statusBadge = (
     <span className="rounded-full bg-[#E0F2FE] px-3 py-1 text-[12px] font-bold text-[#1D93FF]">
-      Berlangsung
+      {t('comics.inProgress')}
     </span>
   );
 
   if (isLocked) {
     statusBadge = (
       <span className="flex items-center gap-1 rounded-full bg-[#F3E8FF] px-3 py-1 text-[12px] font-bold text-[#9333EA]">
-        <span>Terkunci</span>
+        <span>{t('comics.locked')}</span>
         <svg viewBox="0 0 24 24" className="h-[12px] w-[12px]" fill="currentColor">
           <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" />
         </svg>
@@ -336,13 +358,13 @@ const ComicCard = React.memo(function ComicCard({
   } else if (isCompleted) {
     statusBadge = (
       <span className="rounded-full bg-[#DCFCE7] px-3 py-1 text-[12px] font-bold text-[#16A34A]">
-        Selesai
+        {t('comics.completed')}
       </span>
     );
   } else if (percentage === 0) {
     statusBadge = (
       <span className="rounded-full bg-[#F1F5F9] px-3 py-1 text-[12px] font-bold text-[#64748B]">
-        Belum Mulai
+        {t('comics.notStarted')}
       </span>
     );
   }
@@ -359,7 +381,7 @@ const ComicCard = React.memo(function ComicCard({
             {!hasImageError ? (
               <Image
                 src={comic.cover}
-                alt={comic.title}
+                alt={displayTitle}
                 width={92}
                 height={122}
                 className="h-full w-full object-cover object-center"
@@ -367,7 +389,7 @@ const ComicCard = React.memo(function ComicCard({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center bg-[#F8FAFC] px-2 text-center text-[11px] font-semibold text-[#475569]">
-                Gambar tidak tersedia
+                {t('comics.unavailableImage')}
               </div>
             )}
           </div>
@@ -377,14 +399,14 @@ const ComicCard = React.memo(function ComicCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <h3 className="text-[15px] font-bold leading-tight text-[#1E293B] line-clamp-2">
-              {comic.title}
+              {displayTitle}
             </h3>
             <div className="shrink-0">{statusBadge}</div>
           </div>
 
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
             <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[#475569]">
-              Kelas {comic.kelas}
+              {language === 'en' ? `Grade ${comic.kelas}` : `Kelas ${comic.kelas}`}
             </span>
             <span
               className={`rounded-full px-2 py-0.5 font-semibold ${
@@ -393,20 +415,20 @@ const ComicCard = React.memo(function ComicCard({
                   : 'bg-[#FEF3C7] text-[#D97706]'
               }`}
             >
-              {difficulty}
+              {difficulty === 'Mudah' ? t('comics.easy') : t('comics.medium')}
             </span>
             <span className="flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[#64748B]">
               <svg viewBox="0 0 24 24" className="h-[12px] w-[12px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
-              <span>{comic.estimatedMinutes} menit</span>
+              <span>{comic.estimatedMinutes} {t('comics.minutes')}</span>
             </span>
           </div>
 
           <div className="mt-2">
             <div className="flex items-center justify-between text-[12px]">
-              <span className="font-medium text-[#64748B]">Progress</span>
+              <span className="font-medium text-[#64748B]">{t('comics.progress')}</span>
               <span className="font-bold text-[#0DBF7E]">{percentage}%</span>
             </div>
             <div className="mt-1 h-[7px] w-full overflow-hidden rounded-full bg-[#EEF4FB]">
@@ -419,7 +441,7 @@ const ComicCard = React.memo(function ComicCard({
 
           <div className="mt-2 flex items-center justify-between gap-2">
             <div className="text-[11px] font-medium text-[#64748B]">
-              <span>{completedCount} dari {totalStages} tahap selesai</span>
+              <span>{language === 'en' ? `${completedCount} of ${totalStages} ${t('comics.stagesDone')}` : `${completedCount} dari ${totalStages} tahap selesai`}</span>
             </div>
 
             <div>
@@ -428,14 +450,14 @@ const ComicCard = React.memo(function ComicCard({
                   href={cardHref}
                   className="inline-flex items-center justify-center rounded-full bg-[#0DBF7E] px-4 py-1.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#0AA86E] active:scale-95"
                 >
-                  Lanjutkan
+                  {t('comics.continue')}
                 </Link>
               ) : (
                 <Link
                   href={cardHref}
                   className="inline-flex items-center justify-center rounded-full border-2 border-[#0DBF7E] bg-white px-4 py-1.5 text-[13px] font-bold text-[#0DBF7E] transition hover:bg-[#F0FDF4] active:scale-95"
                 >
-                  Mulai
+                  {t('comics.start')}
                 </Link>
               )}
             </div>

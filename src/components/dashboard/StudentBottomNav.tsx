@@ -2,14 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-
-const tabs = [
-  { href: '/dashboard/siswa/home', label: 'Home', icon: 'home' },
-  { href: '/dashboard/siswa/komik', label: 'Komik', icon: 'book' },
-  { href: '/dashboard/siswa/ai-tutor', label: 'AI Tutor', icon: 'chat' },
-  { href: '/dashboard/siswa/kuis', label: 'Kuis', icon: 'quiz' },
-  { href: '/dashboard/siswa/profil', label: 'Profil', icon: 'user' },
-];
+import { useAppLanguage } from '@/context/LanguageContext';
 
 function TabIcon({ type, active }: { type: string; active: boolean }) {
   const stroke = active ? 'stroke-white' : 'stroke-[#6B7280]';
@@ -55,10 +48,18 @@ function TabIcon({ type, active }: { type: string; active: boolean }) {
 
 export default function StudentBottomNav() {
   const pathname = usePathname() ?? '';
+  const { t } = useAppLanguage();
+  const tabs = [
+    { href: '/dashboard/siswa/home', label: t('nav.home'), icon: 'home' },
+    { href: '/dashboard/siswa/komik', label: t('nav.comics'), icon: 'book' },
+    { href: '/dashboard/siswa/ai-tutor', label: t('nav.aiTutor'), icon: 'chat' },
+    { href: '/dashboard/siswa/kuis', label: t('nav.quiz'), icon: 'quiz' },
+    { href: '/dashboard/siswa/profil', label: t('nav.profile'), icon: 'user' },
+  ];
 
   return (
     <nav
-      aria-label="Navigasi utama"
+      aria-label={t('nav.label')}
       className="fixed inset-x-0 bottom-0 z-50 px-[clamp(14px,4vw,20px)]"
       style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
     >

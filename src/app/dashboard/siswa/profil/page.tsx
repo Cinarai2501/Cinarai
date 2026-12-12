@@ -9,11 +9,10 @@ import { getAllComics } from '@/lib/comicRepository';
 import DashboardPage from '@/components/dashboard/DashboardPage';
 import SoftCard from '@/components/ui/SoftCard';
 import { getLevelConfig } from '@/components/dashboard/student-home/levelConfig';
+import { useAppLanguage } from '@/context/LanguageContext';
 
 const LEVEL_THRESHOLDS = [0, 100, 250, 500, 1000];
-const LEVEL_NAMES = ['Pemula', 'Penjelajah', 'Petualang', 'Pahlawan', 'Legenda'];
-
-function getLevelInfo(xp: number) {
+function getLevelInfo(xp: number, levelNames: readonly string[]) {
   let level = 0;
   for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i -= 1) {
     if (xp >= LEVEL_THRESHOLDS[i]) {
@@ -24,7 +23,7 @@ function getLevelInfo(xp: number) {
   const cur = LEVEL_THRESHOLDS[level] ?? 0;
   const next = LEVEL_THRESHOLDS[level + 1] ?? LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1];
   const progress = next > cur ? Math.round(((xp - cur) / (next - cur)) * 100) : 100;
-  return { level: level + 1, name: LEVEL_NAMES[level] ?? 'Legenda', nextXp: next, progress };
+  return { level: level + 1, name: levelNames[level] ?? levelNames[levelNames.length - 1], nextXp: next, progress };
 }
 
 function getAvatarAsset(firstName: string, gender?: 'Laki-laki' | 'Perempuan') {
@@ -61,6 +60,7 @@ function getStatIconAsset(type: string) {
 
 export default function DashboardSiswaProfilPage() {
   const { user, logout } = useAuth();
+  const { language, t } = useAppLanguage();
   const { getProgress } = useAllComicProgress();
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -92,12 +92,18 @@ export default function DashboardSiswaProfilPage() {
     };
   }, [comics, getProgress]);
 
-  const levelInfo = getLevelInfo(totalXp);
+  const levelInfo = getLevelInfo(totalXp, [
+    t('profile.levelBeginner'),
+    t('profile.levelExplorer'),
+    t('profile.levelAdventurer'),
+    t('profile.levelHero'),
+    t('profile.levelLegend'),
+  ]);
   const streak = completedComics > 0 ? Math.min(14, 3 + completedComics) : 3;
   const levelBadgeConfig = getLevelConfig(totalXp);
   const profileBadgeItems = [
     { asset: levelBadgeConfig.badgeAsset, title: levelBadgeConfig.badgeTitle },
-    { asset: '/assets/dashboard/home/badges/pembaca/badge-pembaca-terampil.png', title: 'Penjelajah Candi' },
+    { asset: '/assets/dashboard/home/badges/pembaca/badge-pembaca-terampil.png', title: t('profile.templeExplorerBadge') },
     { asset: '/assets/dashboard/home/badges/komik/badge-komik-3-pencari-bentuk.png', title: 'Pencari Bentuk' },
   ];
 
@@ -114,8 +120,8 @@ export default function DashboardSiswaProfilPage() {
 
   return (
     <DashboardPage
-      title="Profil"
-      subtitle="Kelola akun dan pengaturan aplikasi"
+      title={t('profile.title')}
+      subtitle={t('profile.subtitle')}
       gradientFrom="#0F766E"
       gradientTo="#14B8A6"
       rightContent={
@@ -153,14 +159,14 @@ export default function DashboardSiswaProfilPage() {
                   </h2>
                   <p className="mt-1 truncate text-[14px] font-medium text-[#64748B]">{email}</p>
                   <p className="mt-2 text-[13px] text-[#475569]">
-                    Username: <span className="font-bold text-[#0F766E]">{username}</span>
+                    {t('profile.username')} <span className="font-bold text-[#0F766E]">{username}</span>
                   </p>
                 </div>
               </div>
 
               {user?.bio ? (
                 <div className="mt-6 rounded-[28px] border border-slate-200 bg-slate-50 p-4 text-[14px] leading-relaxed text-slate-700">
-                  <p className="font-bold text-slate-900">Tentang Saya</p>
+                  <p className="font-bold text-slate-900">{t('profile.aboutMe')}</p>
                   <p className="mt-2 whitespace-pre-line">{user.bio}</p>
                 </div>
               ) : null}
@@ -169,7 +175,7 @@ export default function DashboardSiswaProfilPage() {
         </div>
 
         <div className="space-y-3">
-          <h2 className="px-1 text-[16px] font-extrabold text-[#1E293B]">Ringkasan Akun</h2>
+          <h2 className="px-1 text-[16px] font-extrabold text-[#1E293B]">{t('profile.accountSummary')}</h2>
           <div className="soft-card rounded-[24px] p-4">
             <div className="grid grid-cols-4 gap-2">
               <div className="flex flex-col items-center justify-center text-center">
@@ -177,15 +183,15 @@ export default function DashboardSiswaProfilPage() {
                   <Image src={getStatIconAsset('xp')} alt="XP" width={48} height={48} className="scale-[1.35] object-contain" />
                 </div>
                 <p className="text-[16px] font-extrabold leading-none text-[#1E293B]">{totalXp}</p>
-                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">Total XP</p>
+                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">{t('profile.totalXp')}</p>
               </div>
 
               <div className="flex flex-col items-center justify-center text-center">
                 <div className="mb-1.5 flex h-[48px] w-[48px] items-center justify-center overflow-hidden drop-shadow-sm">
-                  <Image src={getStatIconAsset('streak')} alt="Streak" width={48} height={48} className="scale-[1.35] object-contain" />
+                  <Image src={getStatIconAsset('streak')} alt={t('profile.streak')} width={48} height={48} className="scale-[1.35] object-contain" />
                 </div>
                 <p className="text-[16px] font-extrabold leading-none text-[#1E293B]">{streak}</p>
-                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">Streak</p>
+                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">{t('profile.streak')}</p>
               </div>
 
               <div className="flex flex-col items-center justify-center text-center">
@@ -193,7 +199,7 @@ export default function DashboardSiswaProfilPage() {
                   <Image src={getStatIconAsset('comic')} alt="Komik" width={48} height={48} className="scale-[1.35] object-contain" />
                 </div>
                 <p className="text-[16px] font-extrabold leading-none text-[#1E293B]">{completedComics}</p>
-                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">Komik Selesai</p>
+                <p className="mt-1 text-[10px] font-bold text-[#94A3B8]">{t('profile.comicsComplete')}</p>
               </div>
 
               <div className="flex flex-col items-center justify-center text-center">
@@ -207,8 +213,8 @@ export default function DashboardSiswaProfilPage() {
 
             <div className="mt-4 border-t border-slate-100 pt-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0066FF]">Badge Terbaru</span>
-                <span className="text-[10px] font-bold text-[#64748B]">{profileBadgeItems.length} item</span>
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0066FF]">{t('profile.latestBadges')}</span>
+                <span className="text-[10px] font-bold text-[#64748B]">{profileBadgeItems.length} {t('profile.items')}</span>
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {profileBadgeItems.map((badge) => (
@@ -238,8 +244,8 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Edit Profil</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Ubah nama, foto, dan informasi dirimu</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.edit')}</h3>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.editDescription')}</p>
                 </div>
               </div>
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -259,8 +265,8 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Pengaturan Akun</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Kelola informasi akun dan preferensi</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.accountSettings')}</h3>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.accountDescription')}</p>
                 </div>
               </div>
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -281,12 +287,14 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Bahasa</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Pilih bahasa aplikasi</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.language')}</h3>
+                    <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.languageDescription')}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[13px] font-bold text-[#0D9488]">Bahasa Indonesia</span>
+                <span className="text-[13px] font-bold text-[#0D9488]">
+                  {language === 'id' ? t('language.indonesian') : t('language.english')}
+                </span>
                 <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 18l6-6-6-6" />
                 </svg>
@@ -306,8 +314,8 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Pusat Bantuan</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Bantuan seputar penggunaan aplikasi</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.help')}</h3>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.helpDescription')}</p>
                 </div>
               </div>
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -328,8 +336,8 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Tentang Aplikasi</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Informasi tentang CINARAI</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.aboutApp')}</h3>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.aboutDescription')}</p>
                 </div>
               </div>
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -352,12 +360,12 @@ export default function DashboardSiswaProfilPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-bold text-[#1E293B]">Keluar</h3>
-                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">Keluar dari akun CINARAI</p>
+                  <h3 className="text-[15px] font-bold text-[#1E293B]">{t('profile.logout')}</h3>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-[#94A3B8]">{t('profile.logoutDescription')}</p>
                 </div>
               </div>
               <span className="flex items-center gap-2 text-[13px] font-bold text-[#0D9488]">
-                {isLoggingOut ? 'Memproses...' : 'Keluar'}
+                {isLoggingOut ? t('profile.processing') : t('profile.logout')}
                 <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-[#CBD5E1]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 18l6-6-6-6" />
                 </svg>

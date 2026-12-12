@@ -1,12 +1,16 @@
+'use client';
+
 import DashboardPage from '@/components/dashboard/DashboardPage';
 import QuizMenu from '@/features/quiz/components/QuizMenu';
 import { QUIZ_CONFIGS } from '@/features/quiz/config/quizzes';
+import { useAppLanguage } from '@/context/LanguageContext';
 
 export default function DashboardSiswaKuisPage() {
+  const { t } = useAppLanguage();
   return (
     <DashboardPage
-      title="Kuis"
-      subtitle="Pilih kuis komik yang ingin kamu kerjakan."
+      title={t('quiz.title')}
+      subtitle={t('quiz.subtitle')}
       gradientFrom="#FF6B00"
       gradientTo="#FF8800"
       rightContent={
@@ -18,10 +22,10 @@ export default function DashboardSiswaKuisPage() {
       <section aria-labelledby="quiz-menu-title" className="space-y-5 pb-6">
         <div>
           <h1 id="quiz-menu-title" className="text-xl font-extrabold text-slate-900 sm:text-2xl">
-            Menu Kuis
+            {t('quiz.menu')}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Kerjakan kuis sesuai komik yang sedang kamu pelajari.
+            {t('quiz.description')}
           </p>
         </div>
 

@@ -44,6 +44,7 @@ export async function POST(request: NextRequest) {
       },
       observationAnswers: context.observationAnswers ?? {},
       question,
+      preferredLanguage: context.preferredLanguage === 'en' ? 'en' : 'id',
       sessionHistory: history,
       comicTitle: context.comicTitle,
       pageLabel: context.pageLabel,

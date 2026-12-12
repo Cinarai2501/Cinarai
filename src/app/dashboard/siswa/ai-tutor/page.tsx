@@ -20,6 +20,7 @@ import {
 import DashboardPage from '@/components/dashboard/DashboardPage';
 import { useAuth } from '@/hooks/useAuth';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { useAppLanguage } from '@/context/LanguageContext';
 
 type Message = {
   id: string;
@@ -50,21 +51,14 @@ type ChatHistoryItem = {
   messages: StoredMessage[];
 };
 
-const QUICK_QUESTIONS = [
-  'Apa itu kubus?',
-  'Rumus balok?',
-  'Ciri prisma?',
-  'Diagonal ruang?',
-];
-
-const INITIAL_MESSAGES: Message[] = [
-  {
-    id: '1',
-    sender: 'bot',
-    text: 'Halo! 👋\nAku AI Tutor CINARAI.\nAku siap membantumu belajar tentang bangun ruang, bangun datar, rumus, ciri-ciri, dan materi komik CINARAI.\nAda yang ingin kamu tanyakan?',
-    time: '09:30',
-  },
-];
+const getInitialMessages = (language: 'id' | 'en'): Message[] => [{
+  id: '1',
+  sender: 'bot',
+  text: language === 'id'
+    ? 'Halo! 👋\nAku AI Tutor CINARAI.\nAku siap membantumu belajar tentang bangun ruang, bangun datar, rumus, ciri-ciri, dan materi komik CINARAI.\nAda yang ingin kamu tanyakan?'
+    : 'Hi! 👋\nI am the CINARAI AI Tutor.\nI can help you learn about 3D and 2D shapes, formulas, properties, and CINARAI comics.\nWhat would you like to ask?',
+  time: '09:30',
+}];
 
 const makeChatTitle = (question: string) => {
   let title = question.trim().replace(/[?!.,]+$/g, '').replace(/^bagaimana cara menghitung\s+/i, 'Rumus ');
@@ -76,24 +70,29 @@ const makeChatTitle = (question: string) => {
 
 const asDate = (value: Date | Timestamp) => value instanceof Timestamp ? value.toDate() : value;
 
-const formatChatDate = (value: Date | Timestamp) => {
+const formatChatDate = (
+  value: Date | Timestamp,
+  language: 'id' | 'en',
+  translate: (key: 'ai.today' | 'ai.yesterday') => string,
+) => {
   const date = asDate(value);
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const sameDay = (left: Date, right: Date) => left.toDateString() === right.toDateString();
+  const locale = language === 'en' ? 'en-US' : 'id-ID';
   const dayLabel = sameDay(date, today)
-    ? 'Hari ini'
+    ? translate('ai.today')
     : sameDay(date, yesterday)
-      ? 'Kemarin'
-      : date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-  return `${dayLabel} • ${date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
+      ? translate('ai.yesterday')
+      : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  return `${dayLabel} • ${date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-const getChatDisplayTitle = (chat: ChatHistoryItem) => {
+const getChatDisplayTitle = (chat: ChatHistoryItem, newConversationLabel: string) => {
   const title = chat.messages?.find((message) => message.role === 'user')?.content.trim()
     || chat.title?.trim();
-  if (!title || title === 'Chat Baru') return 'Percakapan baru';
+  if (!title || title === 'Chat Baru') return newConversationLabel;
 
   const characters = Array.from(title);
   if (characters.length <= 48) return title;
@@ -104,7 +103,8 @@ const getChatDisplayTitle = (chat: ChatHistoryItem) => {
 
 export default function DashboardSiswaAiTutorPage() {
   const { user } = useAuth();
-  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+  const { language, t } = useAppLanguage();
+  const [messages, setMessages] = useState<Message[]>(() => getInitialMessages('id'));
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [chatHistory, setChatHistory] = useState<ChatHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -119,6 +119,20 @@ export default function DashboardSiswaAiTutorPage() {
   const [isResponding, setIsResponding] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const languageRef = useRef(language);
+  const quickQuestions = [
+    t('ai.quickCube'),
+    t('ai.quickBeam'),
+    t('ai.quickPrism'),
+    t('ai.quickDiagonal'),
+  ];
+
+  useEffect(() => {
+    languageRef.current = language;
+    setMessages((current) => current.length === 1 && current[0].id === '1' && current[0].sender === 'bot'
+      ? getInitialMessages(language)
+      : current);
+  }, [language, user?.uid]);
 
   const getChatCollection = (uid: string) => collection(getFirebaseFirestore(), 'users', uid, 'aiTutorChats');
 
@@ -139,17 +153,20 @@ export default function DashboardSiswaAiTutorPage() {
       })) as ChatHistoryItem[]);
     } catch (error) {
       console.error('[DashboardAiTutor] gagal memuat riwayat', error);
-      setHistoryError('Riwayat chat belum dapat dimuat.');
+      setHistoryError(t('ai.historyError'));
     } finally {
       setIsLoadingHistory(false);
     }
-  }, [user?.uid]);
+  }, [user?.uid, t]);
 
   useEffect(() => {
     setActiveChatId(null);
-    setMessages(INITIAL_MESSAGES);
+    setMessages(getInitialMessages(languageRef.current));
     setChatHistory([]);
     setShowHistory(false);
+  }, [user?.uid]);
+
+  useEffect(() => {
     void loadChatHistory();
   }, [loadChatHistory]);
 
@@ -168,7 +185,7 @@ export default function DashboardSiswaAiTutorPage() {
     if ((activeChatId && !currentHasUserMessages) || emptyChat) {
       const reusableChatId = activeChatId ?? emptyChat?.id;
       if (reusableChatId) setActiveChatId(reusableChatId);
-      setMessages(INITIAL_MESSAGES);
+      setMessages(getInitialMessages(language));
       setInputText('');
       setErrorMessage(null);
       setHistoryError(null);
@@ -189,7 +206,7 @@ export default function DashboardSiswaAiTutorPage() {
         messages: [],
       });
       setActiveChatId(chatRef.id);
-      setMessages(INITIAL_MESSAGES);
+      setMessages(getInitialMessages(language));
       setInputText('');
       setErrorMessage(null);
       setShowHistory(false);
@@ -204,8 +221,8 @@ export default function DashboardSiswaAiTutorPage() {
       }, ...previous]);
     } catch (error) {
       console.error('[DashboardAiTutor] gagal membuat chat baru', error);
-      setErrorMessage('Chat baru belum dapat dibuat. Coba lagi.');
-      setHistoryError('Chat baru belum dapat dibuat. Coba lagi.');
+      setErrorMessage(t('ai.newChatError'));
+      setHistoryError(t('ai.newChatError'));
     } finally {
       setIsSaving(false);
       setIsCreatingChat(false);
@@ -220,7 +237,7 @@ export default function DashboardSiswaAiTutorPage() {
       const chatSnapshot = await getDoc(doc(getChatCollection(user.uid), chat.id));
       if (!chatSnapshot.exists()) {
         setChatHistory((previous) => previous.filter((item) => item.id !== chat.id));
-        setErrorMessage('Percakapan ini sudah tidak tersedia.');
+        setErrorMessage(t('ai.missingChat'));
         return;
       }
 
@@ -234,15 +251,15 @@ export default function DashboardSiswaAiTutorPage() {
           id: `${timestamp.getTime()}-${index}`,
           sender: message.role === 'user' ? 'user' : 'bot',
           text: message.content,
-          time: timestamp.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          time: timestamp.toLocaleTimeString(language === 'en' ? 'en-US' : 'id-ID', { hour: '2-digit', minute: '2-digit' }),
         };
-      }) : INITIAL_MESSAGES);
+      }) : getInitialMessages(language));
       setShowHistory(false);
       setHistoryError(null);
       setErrorMessage(null);
     } catch (error) {
       console.error('[DashboardAiTutor] gagal membuka percakapan', error);
-      setHistoryError('Riwayat chat belum dapat dimuat.');
+      setHistoryError(t('ai.historyError'));
     } finally {
       setIsLoadingChat(false);
     }
@@ -257,20 +274,21 @@ export default function DashboardSiswaAiTutorPage() {
       setChatHistory((previous) => previous.filter((chat) => chat.id !== chatToDelete.id));
       if (activeChatId === chatToDelete.id) {
         setActiveChatId(null);
-        setMessages(INITIAL_MESSAGES);
+        setMessages(getInitialMessages(language));
       }
       setChatToDelete(null);
     } catch (error) {
       console.error('[DashboardAiTutor] gagal menghapus percakapan', error);
-      setErrorMessage('Percakapan belum dapat dihapus. Coba lagi sebentar.');
+      setErrorMessage(t('ai.deleteError'));
     } finally {
       setIsSaving(false);
     }
   };
 
   const filteredChatHistory = chatHistory.filter((chat) => {
-    const search = searchQuery.trim().toLocaleLowerCase('id-ID');
-    return !search || `${chat.title} ${chat.lastMessage}`.toLocaleLowerCase('id-ID').includes(search);
+    const locale = language === 'en' ? 'en-US' : 'id-ID';
+    const search = searchQuery.trim().toLocaleLowerCase(locale);
+    return !search || `${chat.title} ${chat.lastMessage}`.toLocaleLowerCase(locale).includes(search);
   });
 
   const scrollToBottom = () => {
@@ -288,7 +306,7 @@ export default function DashboardSiswaAiTutorPage() {
     const text = textToSend ?? inputText;
     if (!text.trim() || isResponding) return;
     if (!user?.uid) {
-      setErrorMessage('Masuk ke akunmu untuk menyimpan percakapan.');
+      setErrorMessage(t('ai.signIn'));
       return;
     }
 
@@ -360,6 +378,7 @@ export default function DashboardSiswaAiTutorPage() {
         body: JSON.stringify({
           question: text.trim(),
           context: {
+            preferredLanguage: language,
             moduleName: 'CINARAI',
             comicTitle: 'CINARAI',
             learningStage: 'Tutor',
@@ -378,7 +397,7 @@ export default function DashboardSiswaAiTutorPage() {
       const payload = (await response.json()) as AiChatResponse;
       const answer = payload.answer?.trim();
       if (!response.ok || !answer) {
-        throw new Error(payload.error ?? 'Tutor AI tidak mengembalikan jawaban.');
+        throw new Error(payload.error ?? t('ai.tutorError'));
       }
       const assistantMessage: Message = {
         id: `${Date.now()}-assistant`,
@@ -407,7 +426,7 @@ export default function DashboardSiswaAiTutorPage() {
         } : chat));
       } catch (error) {
         console.error('[DashboardAiTutor] gagal menyimpan jawaban', error);
-        setErrorMessage('Jawaban diterima, tetapi belum dapat disimpan ke riwayat.');
+        setErrorMessage(t('ai.unsavedAnswer'));
       } finally {
         setIsSaving(false);
       }
@@ -415,8 +434,8 @@ export default function DashboardSiswaAiTutorPage() {
       console.error('[DashboardAiTutor] request failed', error);
       setInputText(text.trim());
       setErrorMessage(error instanceof Error && error.message.includes('permission')
-        ? 'Pesan belum tersimpan. Periksa koneksi akunmu lalu coba lagi.'
-        : 'Maaf, Tutor AI sedang mengalami gangguan. Coba kirim pertanyaan lagi.');
+        ? t('ai.permissionError')
+        : t('ai.requestError'));
     } finally {
       setIsSaving(false);
       setIsResponding(false);
@@ -425,8 +444,8 @@ export default function DashboardSiswaAiTutorPage() {
 
   return (
     <DashboardPage
-      title="AI Tutor CINARAI"
-      subtitle="Siap membantumu belajar"
+      title={t('ai.title')}
+      subtitle={t('ai.subtitle')}
       gradientFrom="#623CEA"
       gradientTo="#7550F1"
       headerClassName="!min-h-0 !py-3 !pb-3"
@@ -441,7 +460,7 @@ export default function DashboardSiswaAiTutorPage() {
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
-            {isCreatingChat ? 'Chat Baru...' : 'Chat Baru'}
+            {isCreatingChat ? t('ai.newChatLoading') : t('ai.newChat')}
           </button>
           <button
             type="button"
@@ -457,7 +476,7 @@ export default function DashboardSiswaAiTutorPage() {
               <path d="M3 3v5h5" />
               <path d="M12 7v5l3 2" />
             </svg>
-            Riwayat Chat
+            {t('ai.history')}
           </button>
         </div>
       }
@@ -486,7 +505,7 @@ export default function DashboardSiswaAiTutorPage() {
             type="button"
             disabled
             className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-white transition-colors hover:bg-white/10 active:bg-white/20"
-            aria-label="Informasi AI Tutor"
+            aria-label={t('ai.info')}
           >
             <svg viewBox="0 0 24 24" className="h-[14px] w-[14px]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="16" x2="12" y2="12" />
@@ -502,7 +521,7 @@ export default function DashboardSiswaAiTutorPage() {
           <div className="space-y-3">
             <div className="flex justify-center">
               <span className="rounded-full bg-slate-200/60 px-3 py-1 text-[11px] font-semibold text-slate-500">
-                Hari ini
+                {t('ai.today')}
               </span>
             </div>
 
@@ -574,7 +593,7 @@ export default function DashboardSiswaAiTutorPage() {
 
         <div className="flex min-h-[52px] shrink-0 items-center">
           <div className="flex w-full gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap py-1 scrollbar-none">
-            {QUICK_QUESTIONS.map((chip) => (
+            {quickQuestions.map((chip) => (
               <button
                 key={chip}
                 type="button"
@@ -602,7 +621,7 @@ export default function DashboardSiswaAiTutorPage() {
           <button
             type="button"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F3F0FF] text-[#623CEA] transition-colors hover:bg-indigo-100 active:scale-95"
-            aria-label="Lampiran"
+            aria-label={t('ai.attachment')}
           >
             <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -613,14 +632,14 @@ export default function DashboardSiswaAiTutorPage() {
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="Ketik pertanyaanmu di sini..."
+            placeholder={t('ai.inputPlaceholder')}
             disabled={isResponding}
             className="min-w-0 flex-1 bg-transparent px-1.5 text-[16px] font-medium text-neutral-800 placeholder-slate-400 outline-none transition-all focus:ring-0"
           />
           <button
             type="submit"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#845EF7] text-white shadow-md transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Kirim pesan"
+            aria-label={t('ai.send')}
             disabled={isResponding || !inputText.trim()}
           >
             <svg viewBox="0 0 24 24" className="h-[20px] w-[20px]" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -629,7 +648,7 @@ export default function DashboardSiswaAiTutorPage() {
             </svg>
           </button>
         </form>
-        {isResponding ? <p className="mt-2 text-center text-xs font-semibold text-slate-500">AI Tutor sedang berpikir...</p> : null}
+        {isResponding ? <p className="mt-2 text-center text-xs font-semibold text-slate-500">{t('ai.thinking')}</p> : null}
         {errorMessage ? <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-center text-xs font-semibold text-rose-700">{errorMessage}</p> : null}
         </div>
       </div>
@@ -651,14 +670,14 @@ export default function DashboardSiswaAiTutorPage() {
           >
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-3 sm:px-6">
               <div className="min-w-0">
-                <h2 id="chat-history-title" className="text-lg font-extrabold text-slate-800">Riwayat Chat</h2>
-                <p className="text-xs font-medium text-slate-500">Pilih percakapan untuk melanjutkan.</p>
+                <h2 id="chat-history-title" className="text-lg font-extrabold text-slate-800">{t('ai.history')}</h2>
+                <p className="text-xs font-medium text-slate-500">{t('ai.historySubtitle')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowHistory(false)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-200/70"
-                aria-label="Tutup riwayat chat"
+                aria-label={t('ai.closeHistory')}
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
                   <path d="m6 6 12 12M18 6 6 18" />
@@ -674,7 +693,7 @@ export default function DashboardSiswaAiTutorPage() {
                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#623CEA] px-4 text-[13px] font-bold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
               >
                 <span className="text-lg leading-none" aria-hidden="true">+</span>
-                {isCreatingChat ? 'Chat Baru...' : 'Chat Baru'}
+                {isCreatingChat ? t('ai.newChatLoading') : t('ai.newChat')}
               </button>
 
               <label className="mt-3 flex min-h-12 items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 shadow-sm">
@@ -686,9 +705,9 @@ export default function DashboardSiswaAiTutorPage() {
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Cari percakapan"
+                  placeholder={t('ai.searchHistory')}
                   className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
-                  aria-label="Cari percakapan"
+                  aria-label={t('ai.searchHistory')}
                 />
               </label>
             </div>
@@ -700,7 +719,7 @@ export default function DashboardSiswaAiTutorPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (historyError === 'Chat baru belum dapat dibuat. Coba lagi.') {
+                      if (historyError === t('ai.newChatError')) {
                         void startNewChat();
                       } else {
                         void loadChatHistory();
@@ -709,14 +728,14 @@ export default function DashboardSiswaAiTutorPage() {
                     disabled={isLoadingHistory}
                     className="min-h-11 rounded-full px-3 text-sm font-bold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
                   >
-                    Coba lagi
+                    {t('ai.retry')}
                   </button>
                 </div>
               )}
 
               {isLoadingHistory ? (
                 <div className="space-y-2" role="status" aria-label="Memuat riwayat chat">
-                  <p className="pb-1 text-sm font-semibold text-slate-500">Memuat riwayat chat...</p>
+                  <p className="pb-1 text-sm font-semibold text-slate-500">{t('ai.loadingHistory')}</p>
                   {[0, 1, 2].map((item) => (
                     <div key={item} className="space-y-2 rounded-2xl border border-slate-100 bg-white p-4">
                       <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
@@ -727,9 +746,9 @@ export default function DashboardSiswaAiTutorPage() {
               ) : filteredChatHistory.length === 0 ? (
                 historyError ? null : chatHistory.length === 0 ? (
                   <div className="flex min-h-56 flex-col items-center justify-center px-4 text-center">
-                    <h3 className="text-base font-extrabold text-slate-800">Belum ada riwayat chat</h3>
+                    <h3 className="text-base font-extrabold text-slate-800">{t('ai.noHistory')}</h3>
                     <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">
-                      Percakapan yang kamu lakukan dengan AI Tutor akan muncul di sini.
+                      {t('ai.noHistoryDescription')}
                     </p>
                     <button
                       type="button"
@@ -738,11 +757,11 @@ export default function DashboardSiswaAiTutorPage() {
                       className="mt-4 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#623CEA] px-4 text-[13px] font-bold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
                     >
                       <span className="text-lg leading-none" aria-hidden="true">+</span>
-                      {isCreatingChat ? 'Chat Baru...' : 'Chat Baru'}
+                      {isCreatingChat ? t('ai.newChatLoading') : t('ai.newChat')}
                     </button>
                   </div>
                 ) : (
-                  <p className="py-8 text-center text-sm font-medium text-slate-500">Percakapan tidak ditemukan.</p>
+                  <p className="py-8 text-center text-sm font-medium text-slate-500">{t('ai.notFound')}</p>
                 )
               ) : filteredChatHistory.slice(0, 20).map((chat) => {
                 const isActiveChat = chat.id === activeChatId;
@@ -760,16 +779,16 @@ export default function DashboardSiswaAiTutorPage() {
                       aria-current={isActiveChat ? 'true' : undefined}
                       className="flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-xl px-2 py-2 text-left transition-colors hover:bg-slate-50/80 disabled:opacity-60"
                     >
-                      <span className="line-clamp-2 text-[14px] font-bold leading-snug text-slate-800">{getChatDisplayTitle(chat)}</span>
-                      <span className="mt-1 block truncate text-[12px] leading-snug text-slate-500">{messageCount} pesan · {formatChatDate(chat.updatedAt)}</span>
+                      <span className="line-clamp-2 text-[14px] font-bold leading-snug text-slate-800">{getChatDisplayTitle(chat, t('ai.newConversation'))}</span>
+                      <span className="mt-1 block truncate text-[12px] leading-snug text-slate-500">{messageCount} {language === 'en' ? 'messages' : 'pesan'} · {formatChatDate(chat.updatedAt, language, t)}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setChatToDelete(chat)}
                       disabled={isSaving}
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60"
-                      aria-label={`Hapus percakapan ${getChatDisplayTitle(chat)}`}
-                      title="Hapus percakapan"
+                      aria-label={`${t('ai.delete')} ${getChatDisplayTitle(chat, t('ai.newConversation'))}`}
+                      title={t('ai.delete')}
                     >
                       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M3 6h18" />
@@ -791,8 +810,8 @@ export default function DashboardSiswaAiTutorPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-5 backdrop-blur-sm" role="presentation">
           <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="delete-chat-title">
             <div>
-              <h3 id="delete-chat-title" className="text-lg font-extrabold text-slate-900">Hapus percakapan?</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">Percakapan ini akan dihapus dan tidak dapat dikembalikan.</p>
+              <h3 id="delete-chat-title" className="text-lg font-extrabold text-slate-900">{t('ai.deleteTitle')}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{t('ai.deleteDescription')}</p>
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -800,7 +819,7 @@ export default function DashboardSiswaAiTutorPage() {
                 onClick={() => setChatToDelete(null)}
                 className="min-h-11 rounded-full px-4 text-sm font-bold text-slate-600 hover:bg-slate-100"
               >
-                Batal
+                {t('ai.cancel')}
               </button>
               <button
                 type="button"
@@ -808,7 +827,7 @@ export default function DashboardSiswaAiTutorPage() {
                 disabled={isSaving}
                 className="min-h-11 rounded-full bg-rose-600 px-5 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-60"
               >
-                Hapus
+                {t('ai.delete')}
               </button>
             </div>
           </div>

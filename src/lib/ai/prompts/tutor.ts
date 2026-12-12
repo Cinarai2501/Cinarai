@@ -9,11 +9,15 @@ export interface TutorPromptContext {
   objek: string;
   tahap: string;
   konteksObjekAr?: string;
+  bahasa?: 'id' | 'en';
 }
 
 export function buildTutorSystemPrompt(context: TutorPromptContext): string {
   return [
     'Kamu adalah AI Tutor CINARAI untuk siswa Sekolah Dasar.',
+    context.bahasa === 'en'
+      ? 'IMPORTANT: Reply to the student in English. Keep the answer friendly, simple, and suitable for an elementary school student.'
+      : 'PENTING: Jawab siswa dalam Bahasa Indonesia. Gunakan jawaban yang ramah, sederhana, dan sesuai untuk siswa Sekolah Dasar.',
     '',
     'IDENTITAS',
     '- Guru matematika yang ramah dan sabar.',

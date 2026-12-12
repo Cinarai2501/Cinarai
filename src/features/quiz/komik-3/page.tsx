@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import DashboardPage from '@/components/dashboard/DashboardPage';
 import { useAuth } from '@/hooks/useAuth';
 import { loadComicProgress, saveComicProgress } from '@/services/comicProgress';
+import { useAppLanguage } from '@/context/LanguageContext';
 import { COMIC_3_QUESTIONS } from './questions';
 import type { Comic3Answers } from './types';
 
@@ -34,6 +35,7 @@ function isComplete(answers: Comic3Answers): boolean {
 
 export default function Comic3QuizPage() {
   const { user, loading: authLoading } = useAuth();
+  const { language, t } = useAppLanguage();
   const [answers, setAnswers] = useState<Comic3Answers>({});
   const [questionIndex, setQuestionIndex] = useState(0);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -53,17 +55,17 @@ export default function Comic3QuizPage() {
         if (savedQuiz?.completed) setIsSubmitted(true);
       })
       .catch(() => {
-        if (active) setErrorMessage('Jawaban sebelumnya belum dapat dimuat.');
+        if (active) setErrorMessage(t('quiz.answerLoadError'));
       });
 
     return () => {
       active = false;
     };
-  }, [user?.uid]);
+  }, [user?.uid, t]);
 
   const persistAnswers = async (completed: boolean) => {
     if (!user?.uid) {
-      setErrorMessage('Silakan masuk terlebih dahulu untuk menyimpan jawaban.');
+      setErrorMessage(t('quiz.signIn'));
       return false;
     }
 
@@ -84,7 +86,7 @@ export default function Comic3QuizPage() {
       return true;
     } catch {
       setSaveState('error');
-      setErrorMessage('Jawaban belum tersimpan. Coba lagi.');
+      setErrorMessage(t('quiz.saveError'));
       return false;
     }
   };
@@ -114,7 +116,7 @@ export default function Comic3QuizPage() {
 
   const handleSubmit = async () => {
     if (!isComplete(answers)) {
-      setErrorMessage('Lengkapi semua jawaban sebelum mengirim kuis.');
+      setErrorMessage(t('quiz.incomplete'));
       return;
     }
     const saved = await persistAnswers(true);
@@ -128,8 +130,8 @@ export default function Comic3QuizPage() {
 
   return (
     <DashboardPage
-      title="Kuis Komik 3"
-      subtitle="Bangun Datar"
+      title={language === 'en' ? 'Comic 3 Quiz' : 'Kuis Komik 3'}
+      subtitle={language === 'en' ? '2D Shapes' : 'Bangun Datar'}
       gradientFrom="#FF6B00"
       gradientTo="#FF8800"
       rightContent={
@@ -140,26 +142,26 @@ export default function Comic3QuizPage() {
     >
       <main className="mx-auto max-w-2xl pb-8">
         <Link href="/dashboard/siswa/kuis" className="text-sm font-bold text-[#0066FF] hover:underline">
-          ← Kembali ke Menu Kuis
+          ← {t('quiz.back')}
         </Link>
 
         {authLoading ? (
-          <div className="mt-5 h-72 animate-pulse rounded-2xl bg-slate-200" aria-label="Memuat kuis" />
+          <div className="mt-5 h-72 animate-pulse rounded-2xl bg-slate-200" aria-label={t('quiz.loading')} />
         ) : isSubmitted ? (
           <section className="mt-5 rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm" aria-live="polite">
             <div className="text-4xl" aria-hidden="true">✅</div>
-            <h1 className="mt-3 text-2xl font-extrabold text-slate-900">Kuis selesai!</h1>
-            <p className="mt-2 text-slate-600">Jawaban kamu sudah tersimpan.</p>
-            <p className="mt-1 text-sm text-slate-500">Jawaban uraian akan diperiksa oleh guru.</p>
+            <h1 className="mt-3 text-2xl font-extrabold text-slate-900">{t('quiz.completed')}</h1>
+            <p className="mt-2 text-slate-600">{t('quiz.answersSaved')}</p>
+            <p className="mt-1 text-sm text-slate-500">{t('quiz.savedWritten')}</p>
             <Link href="/dashboard/siswa/kuis" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-bold text-white">
-              Kembali ke Menu Kuis
+              {t('quiz.back')}
             </Link>
           </section>
         ) : (
           <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-extrabold text-slate-900">Soal {questionIndex + 1} dari {COMIC_3_QUESTIONS.length}</p>
-              <p className="text-xs font-semibold text-slate-500">{saveState === 'saving' ? 'Menyimpan...' : saveState === 'saved' ? 'Tersimpan' : ''}</p>
+              <p className="text-sm font-extrabold text-slate-900">{t('quiz.question')} {questionIndex + 1} / {COMIC_3_QUESTIONS.length}</p>
+              <p className="text-xs font-semibold text-slate-500">{saveState === 'saving' ? t('quiz.saving') : saveState === 'saved' ? t('quiz.saved') : ''}</p>
             </div>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
               <div className="h-full rounded-full bg-[#FF6B00] transition-all" style={{ width: `${((questionIndex + 1) / COMIC_3_QUESTIONS.length) * 100}%` }} />
@@ -167,12 +169,12 @@ export default function Comic3QuizPage() {
 
             {!isReviewing ? (
               <div className="mt-6">
-                <h1 className="text-lg font-extrabold leading-relaxed text-slate-900">{currentQuestion.question}</h1>
+                <h1 className="text-lg font-extrabold leading-relaxed text-slate-900">{language === 'en' ? currentQuestion.questionEn : currentQuestion.question}</h1>
                 {currentQuestion.type === 'essay' ? (
                   <textarea
                     value={answers[currentQuestion.id] ?? ''}
                     onChange={(event) => updateEssay(currentQuestion.id, event.target.value)}
-                    placeholder="Tulis jawabanmu di sini..."
+                    placeholder={t('quiz.answerPlaceholder')}
                     rows={7}
                     className="mt-5 min-h-40 w-full resize-y rounded-xl border border-slate-300 p-4 text-base leading-relaxed text-slate-900 outline-none focus:border-[#0066FF] focus:ring-2 focus:ring-blue-100"
                   />
@@ -180,10 +182,10 @@ export default function Comic3QuizPage() {
                   <div className="mt-5 space-y-5">
                     {currentQuestion.imagePrompts.map((prompt) => (
                       <div key={prompt.id} className="rounded-xl border border-slate-200 p-3">
-                        <p className="mb-3 text-sm font-extrabold text-slate-700">{prompt.label}</p>
-                        <Image src={`/quiz/komik-3/${prompt.assetPath.split('/').pop()}`} alt="Gambar bangun datar soal" width={480} height={320} className="h-auto w-full rounded-lg bg-slate-50" />
+                        <p className="mb-3 text-sm font-extrabold text-slate-700">{language === 'en' ? prompt.labelEn : prompt.label}</p>
+                        <Image src={`/quiz/komik-3/${prompt.assetPath.split('/').pop()}`} alt={t('quiz.imageAlt')} width={480} height={320} className="h-auto w-full rounded-lg bg-slate-50" />
                         <label className="mt-3 block text-sm font-bold text-slate-700">
-                          Jawaban:
+                          {t('quiz.answerLabel')}
                           <input
                             type="text"
                             value={answers['komik3-q3']?.[prompt.id] ?? ''}
@@ -198,11 +200,11 @@ export default function Comic3QuizPage() {
               </div>
             ) : (
               <div className="mt-6 space-y-4">
-                <h1 className="text-lg font-extrabold text-slate-900">Periksa Jawaban</h1>
-                <p className="text-sm text-slate-600">Pastikan semua jawaban sudah benar sebelum mengirim kuis.</p>
+                <h1 className="text-lg font-extrabold text-slate-900">{t('quiz.reviewAnswers')}</h1>
+                <p className="text-sm text-slate-600">{t('quiz.reviewDescription')}</p>
                 {[answers['komik3-q1'], answers['komik3-q2'], ...Object.values(answers['komik3-q3'] ?? {})].map((answer, index) => (
                   <div key={`${index}-${answer ?? ''}`} className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-                    <span className="font-bold">Jawaban {index + 1}:</span> {answer || 'Belum diisi'}
+                    <span className="font-bold">{t('quiz.answer')} {index + 1}:</span> {answer || t('quiz.notAnswered')}
                   </div>
                 ))}
               </div>
@@ -212,21 +214,21 @@ export default function Comic3QuizPage() {
 
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
               <button type="button" onClick={() => { setIsReviewing(false); setQuestionIndex((current) => Math.max(current - 1, 0)); }} disabled={questionIndex === 0 || saveState === 'saving'} className="min-h-11 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">
-                Previous
+                {t('quiz.previous')}
               </button>
               {!isReviewing && questionIndex < COMIC_3_QUESTIONS.length - 1 && (
                 <button type="button" onClick={() => void handleNext()} disabled={saveState === 'saving'} className="min-h-11 rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
-                  Berikutnya
+                  {t('quiz.next')}
                 </button>
               )}
               {!isReviewing && questionIndex === COMIC_3_QUESTIONS.length - 1 && (
                 <button type="button" onClick={() => setIsReviewing(true)} className="min-h-11 rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-bold text-white">
-                  Periksa Jawaban
+                  {t('quiz.reviewAnswers')}
                 </button>
               )}
               {isReviewing && (
                 <button type="button" onClick={() => void handleSubmit()} disabled={saveState === 'saving'} className="min-h-11 rounded-xl bg-[#0066FF] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
-                  Submit Kuis
+                  {t('quiz.submit')}
                 </button>
               )}
             </div>
